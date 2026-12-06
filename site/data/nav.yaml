@@ -16,7 +16,7 @@ sections:
   - section: Fleet and CI
     pages: [ci-runners, auto-logon-runner, declarative-install, profiles, remote-engine, local-ci, monitoring]
   - section: Advanced
-    pages: [gpu, kubernetes, hooks, cli-json, reference]
+    pages: [gpu, gui, kubernetes, hooks, cli-json, reference]
   - section: Contributing
     pages: [bumping-upstream]
 

@@ -44,6 +44,7 @@ func commands() []command {
 		{"config", "list, get, or set Skrog settings (idle-timeout)", runConfig},
 		{"doctor", "diagnose the host and engine; --fix applies safe remedies", runDoctor},
 		{"enable-gpu", "install the NVIDIA CDI spec so containers can use the GPU", runEnableGPU},
+		{"enable-gui", "let containers open windows and play sound through WSLg", runEnableGUI},
 		{"engine", "engine list, upgrade and rollback — pinned and reversible", runEngine},
 		{"healthcheck", "readiness probe: exit 0 when a docker command would succeed (--wait)", runHealthcheck},
 		{"install", "provision the engine distro and start it", runInstall},

@@ -12,6 +12,18 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Added
+
+- **`skrog enable-gui`: Linux GUI apps and sound from containers, through WSLg** (#582).
+  A container that asks for `--device skrog.dev/gui=all` opens its windows as ordinary
+  Windows windows and plays sound, with no X server installed. The same device name works
+  in compose `devices:` and devcontainer `runArgs`. It works the way `enable-gpu` does: a
+  CDI spec binds WSLg's Wayland and PulseAudio sockets into the container read-only,
+  one socket at a time, so no container can replace a socket other apps connect to. X11
+  is available as `skrog.dev/gui=x11` but is never part of `all`, because X11 clients can
+  read each other's input and windows. `skrog doctor` reports when GUI access is on but
+  WSLg isn't running. See [docs/gui.md](docs/gui.md).
+
 ## [0.12.0] — 2026-11-20
 
 The default engine moves to 29.10.0, built with Go 1.27.4, with runc 1.5.3 for a

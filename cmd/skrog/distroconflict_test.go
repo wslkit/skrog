@@ -44,6 +44,7 @@ func TestDistroConflictIsRefusedBeforeAnything(t *testing.T) {
 	}{
 		{"compact", runCompact, nil},
 		{"enable-gpu", runEnableGPU, nil},
+		{"enable-gui", runEnableGUI, nil},
 		{"relocate", runRelocate, []string{`Z:\skrog-561-nowhere`, "--dry-run"}},
 		{"serve", runServe, []string{"--tcp", "127.0.0.1:0"}},
 		{"proxy", runProxy, nil},

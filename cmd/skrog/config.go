@@ -75,6 +75,9 @@ container can use the GPU; on/off ("off" by default).
 			{config.KeyGPUVendor, `which vendor's CDI spec ` + "`gpu`" + ` installs: nvidia (the default)
 or amd. Separate from gpu so switching vendors does not mean
 turning the feature off and on.`},
+			{config.KeyGUI, `install the WSLg CDI spec in the engine on every start, so a
+container can open windows and play sound; on/off ("off" by
+default). ` + "`skrog enable-gui`" + ` sets this for you and checks WSLg.`},
 		})
 		fmt.Fprintf(os.Stderr, `
 Engine settings (engine.<key>) are written into the engine's daemon.json,

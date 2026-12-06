@@ -38,6 +38,7 @@ import (
 func withStartSettings(opts provision.Options, c config.Config, hostCAs func() []byte) provision.Options {
 	opts.GPUEnabled = c.GPU
 	opts.GPUVendor = c.GPUVendor
+	opts.GUIEnabled = c.GUI
 	opts.EmulationPlatforms = c.EmulationPlatforms
 	opts.Network = provision.NetConfig{Proxy: c.Proxy, NoProxy: c.NoProxy}
 	if c.ImportHostCAs && hostCAs != nil {

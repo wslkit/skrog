@@ -151,6 +151,9 @@ type Facts struct {
 	// GPU is the NVIDIA GPU-passthrough state (#83).
 	GPU GPUStatus
 
+	// GUI is the WSLg passthrough state (#582).
+	GUI GUIStatus
+
 	// Remotes are the registered remote engines (#138), so checkContext can tell
 	// "docker is on a remote we know" from "docker is aimed somewhere odd".
 	Remotes []remote.Info
@@ -330,6 +333,7 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		f.EngineReachable = p.EngineRunning(ctx, pOpts)
 		f.EngineIdle = supervise.ReadEngineState(stateDir) == supervise.EngineIdle
 		f.GPU.EngineInstalled = true
+		f.GUI.EngineInstalled = true
 	}
 	f.SupervisorHeld = supervise.Held(stateDir)
 
@@ -352,6 +356,7 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		f.GPU.ConfigEnabled = c.GPU
 		f.GPU.Vendor = c.GPUVendor
 		pOpts.GPUVendor = c.GPUVendor
+		f.GUI.ConfigEnabled = c.GUI
 		f.DiskWarnBelow = c.DiskWarnBelow
 		f.EmulationPlatforms = c.EmulationPlatforms
 		f.PublishScopeLAN = c.PublishScope == config.PublishScopeLAN
@@ -363,6 +368,13 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		f.GPU.Probed = true
 		f.GPU.Visible = p.GPUAvailable(ctx, pOpts)
 		f.GPU.SpecInstalled = p.GPUSpecInstalled(ctx, pOpts)
+		// Same gate (#82): the socket probe execs in the distro. Only when GUI
+		// is on, so an install that never asked for it pays no round trip.
+		if f.GUI.ConfigEnabled {
+			f.GUI.Probed = true
+			f.GUI.Sockets, f.GUI.ProbeErr = p.GUISockets(ctx, pOpts)
+			f.GUI.SpecInstalled = p.GUISpecInstalled(ctx, pOpts)
+		}
 		// Same gate, same reason (#82): reading the handler table execs in the
 		// distro, and doctor must never boot a stopped one to answer.
 		f.MultiArch.Probed = true
