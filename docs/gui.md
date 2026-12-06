@@ -10,6 +10,8 @@ docker run --rm --device skrog.dev/gui=all alpine:3.22 sh -c \
 ```
 
 The calculator opens as an ordinary Windows window with its own taskbar entry.
+For a step-by-step walkthrough with sound and compose, see the
+[tutorial](tutorial-gui-apps.md).
 
 ## How it works
 

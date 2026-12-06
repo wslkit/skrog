@@ -9,6 +9,8 @@
 sections:
   - section: Start
     pages: [install, docker-cli, ports, devcontainers, targets]
+  - section: Tutorials
+    pages: [tutorial-gui-apps]
   - section: Keep it healthy
     pages: [housekeeping, memory, snapshots, upgrading, engine-upgrade, vm-sizing]
   - section: At work
@@ -32,3 +34,4 @@ short:
   declarative-install: Declarative install
   targets: Per-workspace engines
   memory: skrog top
+  tutorial-gui-apps: GUI apps in containers

@@ -414,6 +414,9 @@ page is reachable from here.
 [Bundled docker CLI](docs/docker-cli.md) ·
 [Dev Containers](docs/devcontainers.md)
 
+**Tutorials**
+[Run a Linux GUI app in a container](docs/tutorial-gui-apps.md)
+
 **Keep it healthy**
 [Housekeeping: prune, compact, relocate](docs/housekeeping.md) ·
 [Where the VM's memory goes](docs/memory.md) ·

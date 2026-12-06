@@ -22,7 +22,8 @@ useful than saying where the real one is.
   one socket at a time, so no container can replace a socket other apps connect to. X11
   is available as `skrog.dev/gui=x11` but is never part of `all`, because X11 clients can
   read each other's input and windows. `skrog doctor` reports when GUI access is on but
-  WSLg isn't running. See [docs/gui.md](docs/gui.md).
+  WSLg isn't running. See [docs/gui.md](docs/gui.md), and the step-by-step tutorial
+  [docs/tutorial-gui-apps.md](docs/tutorial-gui-apps.md).
 
 ## [0.12.0] — 2026-11-20
 
