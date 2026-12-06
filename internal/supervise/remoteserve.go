@@ -2,6 +2,8 @@ package supervise
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -48,20 +50,72 @@ func WriteRemoteServe(stateDir string, r RemoteServe) error {
 }
 
 // ReadRemoteServe returns a fresh record, or false when there is none, it will
-// not parse, or its heartbeat has stopped.
+// not parse, its heartbeat has stopped, or it cannot be read.
+//
+// The false answer folds "cannot be read" in with "none", which is fine for a
+// caller that only reports. The idle stop must not fold them: it uses
+// readRemoteServe, which keeps them apart (#589).
 func ReadRemoteServe(stateDir string) (RemoteServe, bool) {
-	b, err := os.ReadFile(remoteServePath(stateDir))
+	r, state, _ := readRemoteServe(stateDir, time.Now())
+	return r, state == remoteFresh
+}
+
+// remoteRead is what reading the record found.
+type remoteRead int
+
+const (
+	// remoteNone: no record, a torn or foreign one, or a stale heartbeat.
+	// All mean nobody is being served.
+	remoteNone remoteRead = iota
+	// remoteFresh: a live serve's record.
+	remoteFresh
+	// remoteUnreadable: a file is there but reading it failed, even after
+	// retries. The record may well say a build is running.
+	remoteUnreadable
+)
+
+// readFile is os.ReadFile; a variable so tests can make reads fail.
+var readFile = os.ReadFile
+
+// readRetries bounds how often a failed read is retried, writeBackoff apart.
+// Fewer than a commit gets: this runs under the supervisor's mutex on every
+// tick, and a read is the cheap side of the race -- a writer's rename only
+// ever has to wait out readers, which hold the file for microseconds.
+const readRetries = 5
+
+// readRemoteServe reads the record and says which of the three cases it is.
+// A missing file is remoteNone at once; any other read error -- on Windows,
+// typically a sharing violation from a scanner or the writer's rename -- is
+// retried before it is reported as remoteUnreadable, with the error.
+func readRemoteServe(stateDir string, now time.Time) (RemoteServe, remoteRead, error) {
+	path := remoteServePath(stateDir)
+	var (
+		b   []byte
+		err error
+	)
+	for attempt := 0; ; attempt++ {
+		b, err = readFile(path)
+		if err == nil || errors.Is(err, fs.ErrNotExist) || attempt >= readRetries-1 {
+			break
+		}
+		time.Sleep(writeBackoff)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return RemoteServe{}, remoteNone, nil
+	}
 	if err != nil {
-		return RemoteServe{}, false
+		return RemoteServe{}, remoteUnreadable, err
 	}
 	var r RemoteServe
 	if err := json.Unmarshal(b, &r); err != nil {
-		return RemoteServe{}, false
+		// Torn or foreign: commit is atomic, so this is not a write in
+		// progress, and retrying would read the same bytes. No record.
+		return RemoteServe{}, remoteNone, nil
 	}
-	if time.Since(r.At) > remoteServeStale {
-		return RemoteServe{}, false
+	if now.Sub(r.At) > remoteServeStale {
+		return RemoteServe{}, remoteNone, nil
 	}
-	return r, true
+	return r, remoteFresh, nil
 }
 
 // ClearRemoteServe removes the record, whether or not one is present.

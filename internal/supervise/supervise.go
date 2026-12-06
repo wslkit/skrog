@@ -172,6 +172,13 @@ type Supervisor struct {
 	// upSince anchors the idle clock: a freshly started engine with no
 	// traffic yet must age past the timeout before it can be idled.
 	upSince time.Time
+	// clock is the idle clock's time source; nil is time.Now. Tests set it
+	// so the quiet window is decided by the time they say, not by how long
+	// a loaded CI runner took between two calls (#589).
+	clock func() time.Time
+	// remoteUnreadableSince is when the `skrog serve` record started failing
+	// to read; zero while it reads fine or is absent (#589).
+	remoteUnreadableSince time.Time
 
 	// lastVeto dedupes the "idle stop deferred" log: one line per reason
 	// streak, so a user asking "why is my engine not idling?" gets an answer
@@ -227,6 +234,14 @@ func (s *Supervisor) veto(reason string, kv ...any) {
 	}
 	s.lastVeto = reason
 	s.log().Info("idle stop deferred", append([]any{"reason", reason}, kv...)...)
+}
+
+// now is the idle clock's current time.
+func (s *Supervisor) now() time.Time {
+	if s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
 }
 
 func (s *Supervisor) log() *slog.Logger {
@@ -514,7 +529,7 @@ func (s *Supervisor) reconcileLocked(ctx context.Context, up bool, probeErr erro
 		s.failures = 0
 		s.nextTry = time.Time{}
 		s.startGen++ // #437: a concurrent probe's reading is now stale
-		s.upSince = time.Now()
+		s.upSince = s.now()
 		s.lifecycle.EngineStarts++
 		if s.lifecycle.IdleStops > 0 && s.lifecycle.LastWakeAt.Before(s.lifecycle.LastIdleStopAt) {
 			// Started after an idle stop: this is the wake half of the cycle,
@@ -583,7 +598,7 @@ func (s *Supervisor) reconcileLocked(ctx context.Context, up bool, probeErr erro
 			// a worse bug than the one this fixes. A table cleared later,
 			// while this supervisor keeps running, is still only reported --
 			// by `skrog doctor` (#480) -- not repaired.
-			s.upSince = time.Now()
+			s.upSince = s.now()
 			adopted = true
 		}
 		// A running engine can't be idle-stopped state; clear a stale marker
@@ -640,7 +655,28 @@ func (s *Supervisor) maybeIdleStop(ctx context.Context) {
 	// record is the only way to see them. Without it, an engine serving a
 	// remote `docker build` -- which runs no containers -- was idle-stopped
 	// mid-build.
-	remote, serving := ReadRemoteServe(s.Config.StateDir)
+	now := s.now()
+	remote, state, err := readRemoteServe(s.Config.StateDir, now)
+	if state == remoteUnreadable {
+		// The record exists but could not be read, even after retries. That
+		// is not "no remote clients": treating it so is how a transient
+		// Windows sharing violation could idle-stop an engine under a remote
+		// build (#589). A missed stop costs one tick; a wrong one kills the
+		// build. So veto -- but only for as long as a record could still be
+		// fresh. One unreadable for longer than that is retired the way a
+		// stale heartbeat is, or a permanently unreadable file would keep
+		// the engine up forever.
+		if s.remoteUnreadableSince.IsZero() {
+			s.remoteUnreadableSince = now
+		}
+		if now.Sub(s.remoteUnreadableSince) <= remoteServeStale {
+			s.veto("the skrog serve record could not be read", "error", err)
+			return
+		}
+	} else {
+		s.remoteUnreadableSince = time.Time{}
+	}
+	serving := state == remoteFresh
 	if serving && remote.ActiveConns > 0 {
 		s.veto("remote clients connected through skrog serve", "conns", remote.ActiveConns)
 		return
@@ -665,9 +701,9 @@ func (s *Supervisor) maybeIdleStop(ctx context.Context) {
 	if serving && remote.LastActivity.After(quietSince) {
 		quietSince = remote.LastActivity
 	}
-	if time.Since(quietSince) < timeout {
+	if quiet := now.Sub(quietSince); quiet < timeout {
 		s.veto("waiting out the quiet window",
-			"quiet", time.Since(quietSince).Round(time.Second), "idleTimeout", timeout)
+			"quiet", quiet.Round(time.Second), "idleTimeout", timeout)
 		return
 	}
 	// Stopping the engine kills whatever runs in it, so idling requires a
@@ -689,7 +725,7 @@ func (s *Supervisor) maybeIdleStop(ctx context.Context) {
 	s.lastVeto = ""
 
 	s.log().Info("bridge quiet and no containers running; stopping the engine until demand",
-		"quiet", time.Since(quietSince).Round(time.Second), "idleTimeout", timeout)
+		"quiet", now.Sub(quietSince).Round(time.Second), "idleTimeout", timeout)
 	if err := WriteEngineState(s.Config.StateDir, EngineIdle); err != nil {
 		s.log().Error("could not record the idle state; leaving the engine running", "error", err)
 		return
@@ -754,7 +790,7 @@ func (s *Supervisor) Demand(ctx context.Context) error {
 	// than racing ahead to dial an engine that is not up yet.
 	s.idleStopped = false
 	WriteEngineState(s.Config.StateDir, EngineActive)
-	s.upSince = time.Now()
+	s.upSince = s.now()
 	// Measured, not assumed: the issue asked for the real cold-start number.
 	s.log().Info("engine cold-started on demand", "took", time.Since(began).Round(10*time.Millisecond))
 	s.fireHook(HookOnWake)
