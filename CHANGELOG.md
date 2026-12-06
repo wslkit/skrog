@@ -12,6 +12,16 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Security
+
+- **The default engine is 29.10.1** (#579), for two upstream fixes. CVE-2026-135124: a
+  process in a running container could make a read-only bind mount writable while `docker
+  cp` copied files into the container, so the copied files could change the host directory
+  behind that mount. CVE-2026-135844: reading the user, group and ID-mapping files had no
+  size limit (`moby/sys/user` 0.5.1). Go stays at 1.27.4, runc at 1.5.3, containerd at
+  2.3.7 and BuildKit at 0.33.1, as in 29.10.0. Existing installs move with `skrog engine
+  upgrade`; 29.10.0 stays in the manifest, so `skrog engine rollback` returns to it.
+
 ### Added
 
 - **`skrog enable-gui`: Linux GUI apps and sound from containers, through WSLg** (#582).
@@ -24,6 +34,22 @@ useful than saying where the real one is.
   read each other's input and windows. `skrog doctor` reports when GUI access is on but
   WSLg isn't running. See [docs/gui.md](docs/gui.md), and the step-by-step tutorial
   [docs/tutorial-gui-apps.md](docs/tutorial-gui-apps.md).
+
+### Changed
+
+- **The bundled docker CLI is 29.10.1**, from 29.10.0, which picks up the same
+  `moby/sys/user` fix. amd64 is Docker's own zip, checksum computed from the download;
+  arm64 is built here (`dockercli-v29.10.1`).
+
+### Fixed
+
+- **Engine 29.10.1 brings upstream fixes**:
+  - Image builds that send `Expect: 100-continue` no longer fail with "http: invalid Read
+    on closed Body" (moby/moby#54228), a Go 1.27 regression in 29.10.0. Clients going
+    through Skrog's bridge never hit it, because the bridge strips the header (#90). Only
+    `skrog proxy --no-rewrite` and direct use of the distro's `/var/run/docker.sock` did.
+  - `docker network rm` no longer fails with "has active endpoints" for endpoints that no
+    longer exist (moby/moby#54281).
 
 ## [0.12.0] — 2026-11-20
 
