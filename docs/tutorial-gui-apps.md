@@ -147,6 +147,7 @@ machine, which is why `skrog.dev/gui=all` never includes it. More in
 | `unresolvable CDI devices skrog.dev/gui=all` | GUI access is off. Run `skrog enable-gui`. |
 | `WSLg is not running` from `skrog enable-gui` | Follow the causes it lists, then `wsl --shutdown` and `skrog start`. |
 | The container starts but no window appears | Run `skrog doctor` and look at the `WSLg GUI passthrough` line. Try `skrog.dev/gui=x11` for X11-only apps. |
+| No sound, and `cannot find card '0'` | The app uses ALSA, not PulseAudio. Install the ALSA PulseAudio plugin in the image: see [Apps that use ALSA](gui.md#apps-that-use-alsa). |
 | `Couldn't open libGLESv2.so.2` | Add the Mesa packages from step 2 to the image (`libgl1 libegl1 libgles2` on Debian or Ubuntu). |
 | Windows worked earlier, now a running container lost its display | WSLg restarted, for example after `wsl --shutdown`. Restart the container. |
 

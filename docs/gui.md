@@ -95,6 +95,47 @@ them it aborts with `Couldn't open libGLESv2.so.2`. On Alpine they come from
 Hardware acceleration through WSL's D3D12 driver on any GPU vendor is tracked
 in [#583](https://github.com/wslkit/skrog/issues/583).
 
+## Apps that use ALSA
+
+The audio device hands the container WSLg's **PulseAudio** server. Apps that
+use PulseAudio (anything built on libpulse, `pactl`, `pacat`, `paplay`, most
+desktop apps and browsers) play sound with nothing else to do.
+
+Apps that talk to **ALSA** directly, such as sox's `play`, `aplay`,
+`speaker-test`, some SDL and OpenAL builds, emulators and older games, find no
+sound card in a container and fail with:
+
+```
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+```
+
+Fix it in the image by installing the ALSA PulseAudio plugin and making it
+ALSA's default device:
+
+| image | install | make it the default |
+| --- | --- | --- |
+| Alpine | `apk add alsa-plugins-pulse` | nothing else: the package does it |
+| Debian, Ubuntu | `apt-get install libasound2-plugins` | `cp /etc/alsa/conf.d/99-pulseaudio-default.conf.example /etc/alsa/conf.d/99-pulseaudio-default.conf` |
+| any other | the distribution's ALSA pulse plugin | an `/etc/asound.conf` containing `pcm.!default { type pulse }` and `ctl.!default { type pulse }` |
+
+For example, a Debian image whose ALSA apps play through WSLg:
+
+```dockerfile
+FROM debian:13-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libasound2-plugins alsa-utils \
+ && cp /etc/alsa/conf.d/99-pulseaudio-default.conf.example \
+       /etc/alsa/conf.d/99-pulseaudio-default.conf \
+ && rm -rf /var/lib/apt/lists/*
+```
+
+Skrog doesn't put this in the device itself on purpose. An ALSA config that
+routes to `pulse` makes every ALSA app fail when the plugin isn't installed,
+including apps that would otherwise just run without sound, and it would
+override an image's own ALSA setup. Like the Mesa libraries above, the plugin
+has to come from the image
+([#588](https://github.com/wslkit/skrog/issues/588)).
+
 ## Requirements
 
 - Windows 11, or Windows 10 with WSL from the Microsoft Store (the in-box
