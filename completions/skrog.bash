@@ -15,7 +15,7 @@ _skrog() {
     cur="${COMP_WORDS[COMP_CWORD]}"
 
     local commands subs flags
-    commands="audit autostart bundle cache cli compact config doctor enable-gpu engine healthcheck install lock logs migrate prewarm policy profile proxy prune relocate remote reset restart runner serve snapshot start status stop supervise top target uninstall use upgrade wsl-integrate wsl-config version"
+    commands="audit autostart bundle cache cli compact config doctor enable-gpu enable-gui engine healthcheck install lock logs migrate prewarm policy profile proxy prune relocate remote reset restart runner serve snapshot start status stop supervise top target uninstall use upgrade wsl-integrate wsl-config version"
 
     # First positional is the command; the second, if any, the subcommand.
     local command="" sub="" i seen=0
@@ -45,6 +45,7 @@ _skrog() {
             config) flags="--json --state-dir" ;;
             doctor) flags="--fix --json --report --state-dir" ;;
             enable-gpu) flags="--distro --off --state-dir --vendor" ;;
+            enable-gui) flags="--distro --off --state-dir" ;;
             healthcheck) flags="--json --state-dir --wait" ;;
             install) flags="--config --data-dir --distro --engine-version --headless --json --locked --no-autostart --no-verify-signature --offline --rootfs-sha256 --rootfs-url --state-dir" ;;
             lock) flags="--engine-version --o --output" ;;

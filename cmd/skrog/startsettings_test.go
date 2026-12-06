@@ -16,6 +16,7 @@ func TestWithStartSettingsCarriesEveryPerStartSetting(t *testing.T) {
 	c := config.Config{
 		GPU:                true,
 		GPUVendor:          "amd",
+		GUI:                true,
 		EmulationPlatforms: "arm64",
 		Proxy:              "http://proxy.corp:3128",
 		NoProxy:            "localhost,.corp",
@@ -26,6 +27,9 @@ func TestWithStartSettingsCarriesEveryPerStartSetting(t *testing.T) {
 
 	if !got.GPUEnabled {
 		t.Error("GPUEnabled dropped")
+	}
+	if !got.GUIEnabled {
+		t.Error("GUIEnabled dropped: a reinstall would silently lose `enable-gui`")
 	}
 	if got.GPUVendor != "amd" {
 		t.Errorf("GPUVendor = %q", got.GPUVendor)

@@ -22,6 +22,19 @@ useful than saying where the real one is.
   2.3.7 and BuildKit at 0.33.1, as in 29.10.0. Existing installs move with `skrog engine
   upgrade`; 29.10.0 stays in the manifest, so `skrog engine rollback` returns to it.
 
+### Added
+
+- **`skrog enable-gui`: Linux GUI apps and sound from containers, through WSLg** (#582).
+  A container that asks for `--device skrog.dev/gui=all` opens its windows as ordinary
+  Windows windows and plays sound, with no X server installed. The same device name works
+  in compose `devices:` and devcontainer `runArgs`. It works the way `enable-gpu` does: a
+  CDI spec binds WSLg's Wayland and PulseAudio sockets into the container read-only,
+  one socket at a time, so no container can replace a socket other apps connect to. X11
+  is available as `skrog.dev/gui=x11` but is never part of `all`, because X11 clients can
+  read each other's input and windows. `skrog doctor` reports when GUI access is on but
+  WSLg isn't running. See [docs/gui.md](docs/gui.md), and the step-by-step tutorial
+  [docs/tutorial-gui-apps.md](docs/tutorial-gui-apps.md).
+
 ### Changed
 
 - **The bundled docker CLI is 29.10.1**, from 29.10.0, which picks up the same

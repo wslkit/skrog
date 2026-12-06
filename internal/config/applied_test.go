@@ -40,6 +40,7 @@ func TestAppliesMatchesWhatTheSupervisorDoes(t *testing.T) {
 		{KeyNoProxy, AppliesOnStart, "same path as the proxy"},
 		{KeyImportHostCAs, AppliesOnStart, "the CA bundle is injected at engine start"},
 		{KeyGPU, AppliesOnStart, "the CDI spec is installed at engine start"},
+		{KeyGUI, AppliesOnStart, "the WSLg CDI spec is installed at engine start, like the GPU one"},
 		{KeyVerifySignature, AppliesOnUse, "only `skrog install` reads it"},
 		{KeyDiskWarnBelow, AppliesOnUse, "only `skrog doctor` reads it"},
 		{KeyAutostart, AppliesAtLogon, "`config set autostart` writes the Run entry now; Windows reads it at logon"},

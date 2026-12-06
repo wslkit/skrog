@@ -9,6 +9,8 @@
 sections:
   - section: Start
     pages: [install, docker-cli, ports, devcontainers, targets]
+  - section: Tutorials
+    pages: [tutorial-gui-apps]
   - section: Keep it healthy
     pages: [housekeeping, memory, snapshots, upgrading, engine-upgrade, vm-sizing]
   - section: At work
@@ -16,7 +18,7 @@ sections:
   - section: Fleet and CI
     pages: [ci-runners, auto-logon-runner, declarative-install, profiles, remote-engine, local-ci, monitoring]
   - section: Advanced
-    pages: [gpu, kubernetes, hooks, cli-json, reference]
+    pages: [gpu, gui, kubernetes, hooks, cli-json, reference]
   - section: Contributing
     pages: [bumping-upstream]
 
@@ -32,3 +34,4 @@ short:
   declarative-install: Declarative install
   targets: Per-workspace engines
   memory: skrog top
+  tutorial-gui-apps: GUI apps in containers

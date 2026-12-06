@@ -18,6 +18,7 @@ $script:SkrogCommands = @(
     'config'
     'doctor'
     'enable-gpu'
+    'enable-gui'
     'engine'
     'healthcheck'
     'install'
@@ -75,6 +76,7 @@ $script:SkrogFlags = @{
     'config' = @('--json', '--state-dir')
     'doctor' = @('--fix', '--json', '--report', '--state-dir')
     'enable-gpu' = @('--distro', '--off', '--state-dir', '--vendor')
+    'enable-gui' = @('--distro', '--off', '--state-dir')
     'healthcheck' = @('--json', '--state-dir', '--wait')
     'install' = @('--config', '--data-dir', '--distro', '--engine-version', '--headless', '--json', '--locked', '--no-autostart', '--no-verify-signature', '--offline', '--rootfs-sha256', '--rootfs-url', '--state-dir')
     'lock' = @('--engine-version', '--o', '--output')

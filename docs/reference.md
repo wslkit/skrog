@@ -17,6 +17,7 @@ Run `skrog <command> --help` for the same text in your terminal.
 - [`config`](#config) — list, get, or set Skrog settings (idle-timeout)
 - [`doctor`](#doctor) — diagnose the host and engine; --fix applies safe remedies
 - [`enable-gpu`](#enable-gpu) — install the NVIDIA CDI spec so containers can use the GPU
+- [`enable-gui`](#enable-gui) — let containers open windows and play sound through WSLg
 - [`engine`](#engine) — engine list, upgrade and rollback — pinned and reversible
 - [`healthcheck`](#healthcheck) — readiness probe: exit 0 when a docker command would succeed (--wait)
 - [`install`](#install) — provision the engine distro and start it
@@ -314,6 +315,9 @@ itself land when the engine next starts, which `skrog restart` asks for.
   gpu.vendor                 which vendor's CDI spec `gpu` installs: nvidia (the default)
                              or amd. Separate from gpu so switching vendors does not mean
                              turning the feature off and on.
+  gui                        install the WSLg CDI spec in the engine on every start, so a
+                             container can open windows and play sound; on/off ("off" by
+                             default). `skrog enable-gui` sets this for you and checks WSLg.
 
 Engine settings (engine.<key>) are written into the engine's daemon.json,
 validated with `dockerd --validate` before they replace the live file, and
@@ -436,6 +440,50 @@ flags:
     	override Skrog's state directory
   -vendor string
     	GPU vendor: nvidia (default) or amd (EXPERIMENTAL, untested on hardware)
+```
+
+## enable-gui
+
+let containers open windows and play sound through WSLg
+
+```
+usage: skrog enable-gui [--off]
+
+Lets containers open windows on the Windows desktop and play sound, through
+WSLg. A container asks for it as a device:
+
+  docker run --rm --device skrog.dev/gui=all alpine:3.22 sh -c \
+    "apk add -q gnome-calculator font-dejavu mesa-gles mesa-egl mesa-dri-gallium && gnome-calculator"
+
+  --device skrog.dev/gui=all      Wayland + audio (what most apps need)
+  --device skrog.dev/gui=wayland  windows only
+  --device skrog.dev/gui=audio    sound and microphone only (PulseAudio)
+  --device skrog.dev/gui=x11      X11, for apps without Wayland support
+
+The same name works in compose (devices: ["skrog.dev/gui=all"]) and in a
+devcontainer.json ("runArgs": ["--device", "skrog.dev/gui=all"]).
+
+X11 is never part of "all": any X11 client can read every other X11 window's
+keystrokes and contents, including other distros' apps. Ask for it by name,
+per container, only when the app has no Wayland support.
+
+WSLg comes with WSL on Windows 11 and with WSL from the Microsoft Store on
+Windows 10; nothing is installed in the engine. The sockets are bound into
+containers read-only, so no container can tamper with another's display.
+After WSLg restarts (wsl --shutdown), restart running GUI containers.
+
+The setting persists: the spec is re-installed on every engine start. --off
+removes it.
+
+Exit codes: 0 ok, 1 error, 2 usage, 3 not installed / WSLg not running.
+
+flags:
+  -distro string
+    	WSL distro (default: from the install manifest)
+  -off
+    	disable GUI access (remove the CDI spec)
+  -state-dir string
+    	override Skrog's state directory
 ```
 
 ## engine

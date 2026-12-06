@@ -20,7 +20,7 @@ import "strings"
 //	AppliesOnWSLApply it is only an intention until `skrog wsl-config apply`
 func Applies(key string) string {
 	switch key {
-	case KeyProxy, KeyNoProxy, KeyImportHostCAs, KeyGPU, KeyGPUVendor:
+	case KeyProxy, KeyNoProxy, KeyImportHostCAs, KeyGPU, KeyGPUVendor, KeyGUI:
 		return AppliesOnStart
 	case KeyVerifySignature, KeyDiskWarnBelow:
 		return AppliesOnUse

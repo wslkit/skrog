@@ -168,6 +168,9 @@ docker context. Nothing else on the system is touched.
 - **NVIDIA GPU**: `skrog enable-gpu`, then `docker run --device nvidia.com/gpu=all …` runs
   CUDA workloads (Ollama, vLLM, PyTorch) — a hookless CDI spec that works on the musl engine,
   no toolkit installed ([docs/gpu.md](docs/gpu.md))
+- **GUI apps and sound**: `skrog enable-gui`, then `docker run --device skrog.dev/gui=all …`
+  opens Linux GUI apps as ordinary Windows windows, with sound, through WSLg — no X server
+  ([docs/gui.md](docs/gui.md))
 - **Bundled docker CLI**: `skrog cli install` installs the upstream docker CLI + compose +
   buildx + credential helper — checksum-pinned, nothing fetched as "latest" — so you can
   uninstall Docker Desktop entirely ([docs/docker-cli.md](docs/docker-cli.md))
@@ -411,6 +414,9 @@ page is reachable from here.
 [Bundled docker CLI](docs/docker-cli.md) ·
 [Dev Containers](docs/devcontainers.md)
 
+**Tutorials**
+[Run a Linux GUI app in a container](docs/tutorial-gui-apps.md)
+
 **Keep it healthy**
 [Housekeeping: prune, compact, relocate](docs/housekeeping.md) ·
 [Where the VM's memory goes](docs/memory.md) ·
@@ -441,6 +447,7 @@ page is reachable from here.
 
 **Advanced**
 [GPU (NVIDIA, and experimental AMD)](docs/gpu.md) ·
+[GUI apps and sound (WSLg)](docs/gui.md) ·
 [Kubernetes](docs/kubernetes.md) ·
 [Lifecycle hooks](docs/hooks.md) ·
 [JSON output contract](docs/cli-json.md) ·

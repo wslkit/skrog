@@ -15,6 +15,7 @@ import (
 
 	"github.com/wslkit/skrog/internal/engineconfig"
 	"github.com/wslkit/skrog/internal/gpu"
+	"github.com/wslkit/skrog/internal/gui"
 	"github.com/wslkit/skrog/internal/release"
 	"github.com/wslkit/skrog/internal/rootfsverify"
 	"github.com/wslkit/skrog/internal/winpath"
@@ -105,10 +106,14 @@ type Options struct {
 	// Applied on every engine start, like GPU and Network, because
 	// binfmt_misc lives in the kernel and `wsl --shutdown` wipes it.
 	EmulationPlatforms string
-	// GPUVendor picks which vendor's CDI spec applyGPU writes (#185).
+	// GPUVendor picks which vendor's CDI spec applyCDISpecs writes (#185).
 	// Empty means gpu.DefaultVendor, so an install that predates this stays
 	// NVIDIA.
 	GPUVendor string
+	// GUIEnabled writes the WSLg CDI spec into the distro so containers can
+	// open windows and play sound (#582). Applied on every engine start, like
+	// GPUEnabled.
+	GUIEnabled bool
 	// VerifySignature checks the rootfs Sigstore signature before importing, in
 	// addition to the always-enforced checksum (#147). Opt-in, because it needs
 	// cosign on PATH and an air-gapped install has no transparency log to reach.
@@ -457,11 +462,12 @@ func (p *Provisioner) applyEngineDefaults(ctx context.Context, opts Options) {
 	}
 }
 
-// applyGPU writes or removes the NVIDIA CDI spec in the distro (#83), so a
-// container started with `--device nvidia.com/gpu=all` gets the WSL GPU mounts.
-// Best-effort, like applyNetwork: a spec-write failure logs but never blocks the
-// engine from coming up.
-func (p *Provisioner) applyGPU(ctx context.Context, opts Options) {
+// applyCDISpecs writes or removes the CDI specs Skrog owns in the distro: the
+// GPU vendor spec (#83), so `--device nvidia.com/gpu=all` gets the WSL GPU
+// mounts, and the WSLg spec (#582), so `--device skrog.dev/gui=all` gets the
+// display and audio sockets. Best-effort, like applyNetwork: a spec-write
+// failure logs but never blocks the engine from coming up.
+func (p *Provisioner) applyCDISpecs(ctx context.Context, opts Options) {
 	v := opts.gpuVendor()
 	if opts.GPUEnabled {
 		if err := p.writeDistroFile(ctx, opts, v.SpecPath(), v.Spec()); err != nil {
@@ -470,20 +476,30 @@ func (p *Provisioner) applyGPU(ctx context.Context, opts Options) {
 			p.logger().Info("GPU CDI spec installed", "path", v.SpecPath(), "vendor", v)
 		}
 	}
-	// Remove every spec this vendor is not using, so switching vendors (or
-	// turning GPU off) never leaves a stale kind behind that a container could
-	// still select.
+	if opts.GUIEnabled {
+		if err := p.writeDistroFile(ctx, opts, gui.SpecPath, gui.Spec()); err != nil {
+			p.logger().Warn("could not install the GUI CDI spec", "error", err)
+		} else {
+			p.logger().Info("GUI CDI spec installed", "path", gui.SpecPath)
+		}
+	}
+	// Remove every spec that is not in use, so switching GPU vendors, or
+	// turning GPU or GUI off, never leaves a stale kind behind that a container
+	// could still select.
 	//
-	// One exec, not one per vendor (#398). Each wsl round trip is ~165 ms on a
-	// warm distro, and this runs on EVERY engine start — so the loop was
-	// spending a third of a second per start on `rm -f` for files that, on the
-	// overwhelming majority of machines, have never existed.
-	stale := make([]string, 0, len(gpu.Vendors()))
+	// One exec for all of them, not one per spec (#398). Each wsl round trip
+	// is ~165 ms on a warm distro, and this runs on EVERY engine start — so a
+	// loop was spending a third of a second per start on `rm -f` for files
+	// that, on the overwhelming majority of machines, have never existed.
+	stale := make([]string, 0, len(gpu.Vendors())+1)
 	for _, other := range gpu.Vendors() {
 		if opts.GPUEnabled && other == v {
 			continue
 		}
 		stale = append(stale, other.SpecPath())
+	}
+	if !opts.GUIEnabled {
+		stale = append(stale, gui.SpecPath)
 	}
 	if len(stale) > 0 {
 		p.wsl().Exec(ctx, opts.Distro, "root", append([]string{"rm", "-f"}, stale...)...)
@@ -542,6 +558,38 @@ func (p *Provisioner) GPUHookInstalled(ctx context.Context, opts Options) bool {
 	opts = opts.withDefaults()
 	out, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c",
 		"command -v nvidia-cdi-hook >/dev/null 2>&1 && echo yes")
+	return err == nil && strings.Contains(out, "yes")
+}
+
+// GUISockets reports which WSLg sockets the engine distro has (#582): one wsl
+// round trip for all three. A zero value with an error means the distro could
+// not be asked, which is different from "asked, and WSLg is not there".
+func (p *Provisioner) GUISockets(ctx context.Context, opts Options) (gui.Sockets, error) {
+	opts = opts.withDefaults()
+	out, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c", gui.ProbeScript())
+	if err != nil {
+		return gui.Sockets{}, err
+	}
+	return gui.ParseProbe(out), nil
+}
+
+// ConfigureGUI writes (enabled) or removes (disabled) the WSLg CDI spec in the
+// distro immediately. dockerd reads CDI specs on every container create, so
+// the change is live for the next `docker run` with no restart.
+func (p *Provisioner) ConfigureGUI(ctx context.Context, opts Options, enabled bool) error {
+	opts = opts.withDefaults()
+	if enabled {
+		return p.writeDistroFile(ctx, opts, gui.SpecPath, gui.Spec())
+	}
+	_, err := p.wsl().Exec(ctx, opts.Distro, "root", "rm", "-f", gui.SpecPath)
+	return err
+}
+
+// GUISpecInstalled reports whether the WSLg CDI spec is present in the distro.
+func (p *Provisioner) GUISpecInstalled(ctx context.Context, opts Options) bool {
+	opts = opts.withDefaults()
+	out, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c",
+		"[ -f "+gui.SpecPath+" ] && echo yes")
 	return err == nil && strings.Contains(out, "yes")
 }
 
@@ -668,9 +716,9 @@ func (p *Provisioner) StartEngine(ctx context.Context, opts Options) error {
 	// first registry pull (#62).
 	p.applyNetwork(ctx, opts)
 
-	// GPU CDI spec, likewise applied before launch so the engine picks it up on
-	// startup and a rootfs re-import keeps GPU access (#83).
-	p.applyGPU(ctx, opts)
+	// GPU and GUI CDI specs, likewise applied before launch so the engine picks
+	// them up on startup and a rootfs re-import keeps them (#83, #582).
+	p.applyCDISpecs(ctx, opts)
 
 	// QEMU interpreters for foreign architectures (#462). Before launch so a
 	// container started immediately afterwards already has them. Logged, never

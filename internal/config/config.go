@@ -91,6 +91,12 @@ const KeyGPU = "gpu"
 // Empty is nvidia. "amd" is experimental -- see `skrog enable-gpu --help`.
 const KeyGPUVendor = "gpu.vendor"
 
+// KeyGUI, when on, installs the WSLg CDI spec in the engine on every start so
+// containers can open windows and play sound with --device skrog.dev/gui=all
+// (#582). "off" (the default) removes it. Set through `skrog enable-gui`,
+// which also checks that WSLg is running in the engine distro.
+const KeyGUI = "gui"
+
 // KeyVerifySignature, when on, checks the rootfs Sigstore signature before it
 // is imported, in addition to the always-enforced SHA-256 pin (#147). Opt-in:
 // it needs cosign on PATH, and an air-gapped install has no transparency log
@@ -205,6 +211,8 @@ type Config struct {
 	GPU bool
 	// GPUVendor is which vendor's spec that is (#185). Empty means nvidia.
 	GPUVendor string
+	// GUI installs the WSLg CDI spec so containers can show windows (#582).
+	GUI bool
 	// VerifySignature checks the rootfs signature before import (#147).
 	VerifySignature bool
 	// DiskWarnBelow is the doctor free-space floor in bytes; 0 means default.
@@ -286,6 +294,7 @@ func Load(stateDir string) (Config, error) {
 	}
 	c.GPU = raw[KeyGPU] == "on"
 	c.GPUVendor = raw[KeyGPUVendor]
+	c.GUI = raw[KeyGUI] == "on"
 	c.VerifySignature = raw[KeyVerifySignature] == "on"
 	if v := strings.TrimSpace(raw[KeyDiskWarnBelow]); v != "" {
 		n, err := parseSize(v)
@@ -352,6 +361,7 @@ var validators = map[string]func(string) (string, error){
 	KeyPublishScope:       validatePublishScope,
 	KeyGPU:                validateOnOff,
 	KeyGPUVendor:          validateGPUVendor,
+	KeyGUI:                validateOnOff,
 	KeyDiskWarnBelow:      validateSize,
 	KeyEmulationPlatforms: validateEmulationPlatforms,
 	KeyPruneEvery:         validateDurationOrOff,
@@ -511,7 +521,7 @@ func Get(stateDir, key string) (string, error) {
 
 func defaultFor(key string) string {
 	switch key {
-	case KeyAudit, KeyImportHostCAs, KeyGPU, KeyVerifySignature:
+	case KeyAudit, KeyImportHostCAs, KeyGPU, KeyGUI, KeyVerifySignature:
 		return "off"
 	case KeyIdleTimeout:
 		return DefaultIdleTimeout.String()
