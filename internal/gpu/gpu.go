@@ -27,6 +27,9 @@
 // it is derived from AMD's documentation, not from observation. It is opt-in
 // by name (`enable-gpu --vendor amd`) precisely so that nothing claims to work
 // until somebody with a Radeon reports back.
+//
+// Every vendor also gets a vendor-neutral device for graphics and video,
+// skrog.dev/gpu, and `--vendor dxg` installs only that one (#583, d3d12.go).
 package gpu
 
 import "fmt"
@@ -47,6 +50,11 @@ const (
 	// AMD is experimental: written from AMD's ROCm-on-WSL documentation and
 	// not yet run against a Radeon (#185).
 	AMD Vendor = "amd"
+	// DXG is for machines with no NVIDIA or AMD compute runtime (Intel-only,
+	// Qualcomm, anything with a WSL-capable D3D12 driver): it installs only the
+	// vendor-neutral D3D12 device, skrog.dev/gpu (#583). The other vendors get
+	// that device too, alongside their own.
+	DXG Vendor = "dxg"
 )
 
 // DefaultVendor is what an install assumes when nothing says otherwise, which
@@ -54,7 +62,7 @@ const (
 const DefaultVendor = NVIDIA
 
 // Vendors lists the supported vendors, for help text and validation messages.
-func Vendors() []Vendor { return []Vendor{NVIDIA, AMD} }
+func Vendors() []Vendor { return []Vendor{NVIDIA, AMD, DXG} }
 
 // ParseVendor validates a vendor name from a flag or the config file.
 func ParseVendor(s string) (Vendor, error) {
@@ -63,11 +71,17 @@ func ParseVendor(s string) (Vendor, error) {
 		return NVIDIA, nil
 	case AMD:
 		return AMD, nil
+	case DXG:
+		return DXG, nil
 	case "":
 		return DefaultVendor, nil
 	}
-	return "", fmt.Errorf("unknown GPU vendor %q (known: nvidia, amd)", s)
+	return "", fmt.Errorf("unknown GPU vendor %q (known: nvidia, amd, dxg)", s)
 }
+
+// HasComputeSpec reports whether this vendor has a spec of its own, besides the
+// vendor-neutral D3D12 one every vendor gets. DXG is only the neutral one.
+func (v Vendor) HasComputeSpec() bool { return v != DXG }
 
 // Experimental reports whether this vendor is unvalidated, so callers can say
 // so rather than implying it is supported.
@@ -75,8 +89,11 @@ func (v Vendor) Experimental() bool { return v == AMD }
 
 // Kind is the CDI device kind a container selects with `--device <kind>=all`.
 func (v Vendor) Kind() string {
-	if v == AMD {
+	switch v {
+	case AMD:
 		return "amd.com/gpu"
+	case DXG:
+		return D3D12Kind
 	}
 	return "nvidia.com/gpu"
 }
@@ -85,8 +102,11 @@ func (v Vendor) Kind() string {
 // one of dockerd's default cdi-spec-dirs and, unlike /var/run/cdi, it survives a
 // distro restart. Each vendor gets its own file so switching removes cleanly.
 func (v Vendor) SpecPath() string {
-	if v == AMD {
+	switch v {
+	case AMD:
 		return "/etc/cdi/amd.yaml"
+	case DXG:
+		return D3D12SpecPath
 	}
 	return "/etc/cdi/nvidia.yaml"
 }
@@ -101,17 +121,25 @@ func (v Vendor) SpecPath() string {
 // So the AMD probe answers "a WSL GPU projection exists", and the vendor itself
 // is asserted by the user passing --vendor amd. Guessing would be worse: a
 // silent false positive on an NVIDIA machine.
+//
+// For DXG it is libd3d12.so, the library the D3D12 path runs on.
 func (v Vendor) ProbeLib() string {
-	if v == AMD {
+	switch v {
+	case AMD:
 		return WSLLibDir + "/libdxcore.so"
+	case DXG:
+		return D3D12Lib
 	}
 	return WSLLibDir + "/libcuda.so.1"
 }
 
 // Spec returns the CDI spec to write into the distro at SpecPath.
 func (v Vendor) Spec() []byte {
-	if v == AMD {
+	switch v {
+	case AMD:
 		return []byte(amdSpec)
+	case DXG:
+		return D3D12Spec()
 	}
 	return []byte(nvidiaSpec)
 }

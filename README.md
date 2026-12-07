@@ -128,6 +128,17 @@ docker context. Nothing else on the system is touched.
   is translated by the bridge, and Features, `postCreateCommand` and
   docker-outside-of-docker all behave as they do on any Linux engine
   ([docs/devcontainers.md](docs/devcontainers.md))
+- **GPU-accelerated GUI apps on any GPU**: `skrog enable-gui` and `skrog enable-gpu`, then
+  `docker run --device skrog.dev/gui=all --device skrog.dev/gpu=all …` opens Linux GUI apps
+  as ordinary Windows windows, with sound, **rendered on the GPU**, whether it's Intel, AMD,
+  NVIDIA or Qualcomm. It goes through WSL's D3D12 driver, with no X server and no vendor
+  toolkit, and fixes the usual "container falls back to llvmpipe" problem. VA-API video
+  decode and encode come with it (experimental). Docker Desktop's GPU support on Windows
+  is NVIDIA compute only ([docs/gpu.md](docs/gpu.md#graphics-and-video-on-any-gpu),
+  [docs/gui.md](docs/gui.md), [tutorial](docs/tutorial-gui-apps.md))
+- **CUDA**: `docker run --device nvidia.com/gpu=all …` (or `--gpus all`) runs Ollama, vLLM
+  and PyTorch. It's a hookless CDI spec that works on the musl engine, with no toolkit
+  installed ([docs/gpu.md](docs/gpu.md))
 - **Always-on supervisor**: starts at logon and survives engine crashes. A `wsl --shutdown`
   sticks: the engine stays down until the next `docker` command wakes it, instead of Skrog
   booting WSL straight back up; `skrog start/stop/restart/status --json`. Settings apply live — the
@@ -165,12 +176,6 @@ docker context. Nothing else on the system is touched.
 - **Declarative installs**: `skrog install --config skrog.yaml` (idempotent) and
   `skrog config export` — infrastructure-as-code for a fleet
   ([docs/declarative-install.md](docs/declarative-install.md))
-- **NVIDIA GPU**: `skrog enable-gpu`, then `docker run --device nvidia.com/gpu=all …` runs
-  CUDA workloads (Ollama, vLLM, PyTorch) — a hookless CDI spec that works on the musl engine,
-  no toolkit installed ([docs/gpu.md](docs/gpu.md))
-- **GUI apps and sound**: `skrog enable-gui`, then `docker run --device skrog.dev/gui=all …`
-  opens Linux GUI apps as ordinary Windows windows, with sound, through WSLg — no X server
-  ([docs/gui.md](docs/gui.md))
 - **Bundled docker CLI**: `skrog cli install` installs the upstream docker CLI + compose +
   buildx + credential helper — checksum-pinned, nothing fetched as "latest" — so you can
   uninstall Docker Desktop entirely ([docs/docker-cli.md](docs/docker-cli.md))
@@ -324,6 +329,10 @@ larger companies, and a lot of developers are told to stop using it. Skrog is th
 underneath it — the same upstream dockerd — without the desktop application, the licence,
 or the auto-update that changes your engine mid-sprint. Desktop gives you a GUI, Windows
 containers, Kubernetes and macOS support; Skrog gives you none of those, deliberately.
+In the other direction, Desktop's GPU support on Windows is NVIDIA compute only, while
+Skrog also gives containers [hardware graphics and video on any
+GPU](docs/gpu.md#graphics-and-video-on-any-gpu), so Linux GUI apps run on Intel, AMD and
+Qualcomm GPUs as well as NVIDIA.
 
 **Rancher Desktop** also runs a real container engine on WSL2, free and open source, with a
 GUI and k3s in the box. If you want a cluster or a graphical UI, take Rancher — Skrog has
@@ -446,7 +455,7 @@ page is reachable from here.
 [Monitoring a fleet](docs/monitoring.md)
 
 **Advanced**
-[GPU (NVIDIA, and experimental AMD)](docs/gpu.md) ·
+[GPU: graphics and video on any GPU, CUDA, experimental AMD](docs/gpu.md) ·
 [GUI apps and sound (WSLg)](docs/gui.md) ·
 [Kubernetes](docs/kubernetes.md) ·
 [Lifecycle hooks](docs/hooks.md) ·

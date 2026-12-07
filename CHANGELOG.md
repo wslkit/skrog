@@ -24,6 +24,19 @@ useful than saying where the real one is.
 
 ### Added
 
+- **Hardware graphics and video in containers on any GPU: `skrog.dev/gpu`** (#583). A
+  container that asks for `--device skrog.dev/gpu=all` gets OpenGL on the GPU through
+  WSL's D3D12 driver instead of llvmpipe software rendering, whether the GPU is Intel,
+  AMD, NVIDIA or Qualcomm. With `skrog.dev/gui=all` that means GPU-rendered Linux GUI
+  apps on the Windows desktop. `skrog enable-gpu` now installs this device alongside
+  `nvidia.com/gpu`, and the new `skrog enable-gpu --vendor dxg` installs it on machines
+  without an NVIDIA GPU. The device sets `GALLIUM_DRIVER=d3d12`, which is what stops Mesa
+  falling back to llvmpipe in containers. It needs a glibc image with Mesa 25 or newer
+  (Ubuntu 24.04, Debian 13 and Fedora 42 tested), and stays out of `nvidia.com/gpu`
+  because the variable breaks musl images. VA-API video is set up too and is
+  experimental: it works end to end on NVIDIA, while on Intel only decoding into VA
+  surfaces works. OpenCL is not available this way. `skrog doctor` names the devices a
+  container can use. See [docs/gpu.md](docs/gpu.md#graphics-and-video-on-any-gpu).
 - **`skrog enable-gui`: Linux GUI apps and sound from containers, through WSLg** (#582).
   A container that asks for `--device skrog.dev/gui=all` opens its windows as ordinary
   Windows windows and plays sound, with no X server installed. The same device name works

@@ -79,8 +79,8 @@ func NetworkKeys() []string {
 	return []string{KeyProxy, KeyNoProxy, KeyImportHostCAs, KeyPublishScope}
 }
 
-// KeyGPU, when on, installs the NVIDIA CDI spec in the engine on every start so
-// containers can use the GPU (#83). "off" (the default) removes it. Set through
+// KeyGPU, when on, installs the GPU CDI specs in the engine on every start so
+// containers can use the GPU (#83, #583). "off" (the default) removes them. Set through
 // `skrog enable-gpu` rather than by hand, since that also verifies the GPU is
 // visible and restarts the engine.
 const KeyGPU = "gpu"
@@ -88,7 +88,8 @@ const KeyGPU = "gpu"
 // KeyGPUVendor selects which vendor's CDI spec `gpu` installs (#185). Separate
 // from KeyGPU rather than folded into it ("gpu = nvidia|amd|off") so every
 // install that already says `gpu on` keeps working and keeps meaning NVIDIA.
-// Empty is nvidia. "amd" is experimental -- see `skrog enable-gpu --help`.
+// Empty is nvidia. "amd" is experimental; "dxg" installs only the
+// vendor-neutral D3D12 device (#583) -- see `skrog enable-gpu --help`.
 const KeyGPUVendor = "gpu.vendor"
 
 // KeyGUI, when on, installs the WSLg CDI spec in the engine on every start so
