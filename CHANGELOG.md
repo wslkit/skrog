@@ -12,6 +12,15 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-07
+
+The default engine moves to 29.10.1 for two upstream security fixes, and the
+bundled docker CLI moves with it. Containers can render graphics on any vendor's GPU
+(`skrog.dev/gpu`), show Linux GUI apps and play sound on the Windows desktop
+(`skrog enable-gui`), and run local AI models with `docker model`. Under mirrored
+networking, ports published on `127.0.0.1` reach Windows and the registry cache works, and
+`skrog uninstall` now removes what Skrog created.
+
 ### Security
 
 - **The default engine is 29.10.1** (#579), for two upstream fixes. CVE-2026-135124: a
@@ -1636,7 +1645,8 @@ Below are not ours, but you will hit them.
   both preserved. If you use the wslc backend with non-root containers, this
   is a reason to update WSL. The distro backend was never affected.
 
-[Unreleased]: https://github.com/wslkit/skrog/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/wslkit/skrog/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/wslkit/skrog/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/wslkit/skrog/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/wslkit/skrog/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/wslkit/skrog/compare/v0.9.0...v0.10.0
