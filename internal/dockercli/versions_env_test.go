@@ -24,6 +24,13 @@ import (
 // same way and for the same reason.
 func readCLIVersionsEnv(t *testing.T) map[string]string {
 	t.Helper()
+	return readVersionsEnv(t, "docker-cli")
+}
+
+// readVersionsEnv reads third_party/<dir>/versions.env, found by walking up
+// from the test's directory.
+func readVersionsEnv(t *testing.T, sub string) map[string]string {
+	t.Helper()
 
 	dir, err := os.Getwd()
 	if err != nil {
@@ -31,7 +38,7 @@ func readCLIVersionsEnv(t *testing.T) map[string]string {
 	}
 	var path string
 	for i := 0; i < 5; i++ {
-		candidate := filepath.Join(dir, "third_party", "docker-cli", "versions.env")
+		candidate := filepath.Join(dir, "third_party", sub, "versions.env")
 		if _, err := os.Stat(candidate); err == nil {
 			path = candidate
 			break
@@ -39,7 +46,7 @@ func readCLIVersionsEnv(t *testing.T) map[string]string {
 		dir = filepath.Dir(dir)
 	}
 	if path == "" {
-		t.Skip("third_party/docker-cli/versions.env not found; skipping cross-check")
+		t.Skip("third_party/" + sub + "/versions.env not found; skipping cross-check")
 	}
 
 	f, err := os.Open(path)
@@ -136,6 +143,48 @@ func TestArm64DockerCLIComesFromOurOwnRelease(t *testing.T) {
 			t.Errorf("amd64 docker CLI URL %q is no longer Docker's own published binary.\n"+
 				"  If that is deliberate, third_party/docker-cli/build.sh and docs/docker-cli.md\n"+
 				"  both argue the opposite and need rewriting first.", up.URL)
+		}
+	}
+}
+
+// third_party/docker-model builds the docker-model plugin (#584) for both
+// architectures, because upstream publishes no Windows build. Its pin and the
+// manifest's `model` component describe the same binaries, and once published
+// both URLs must point at this repository's dockermodel- release of exactly
+// that version: the attestation and signature on the tag describe those bytes
+// and no others.
+func TestDockerModelMatchesTheBuildPin(t *testing.T) {
+	pins := readVersionsEnv(t, "docker-model")
+	m, err := dockercli.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	c, err := m.Component("model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := pins["MODEL_VERSION"]; want == "" || c.Version != want {
+		t.Errorf("manifest model version %q != versions.env MODEL_VERSION %q", c.Version, want)
+	}
+	if tag, ver := pins["MODEL_TAG"], pins["MODEL_VERSION"]; tag != "v"+ver {
+		t.Errorf("MODEL_TAG %q is not v%s", tag, ver)
+	}
+	if sha := pins["MODEL_SHA"]; len(sha) != 40 {
+		t.Errorf("MODEL_SHA %q is not a 40-hex commit; build.sh would only warn", sha)
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		a, ok := c.Arch[arch]
+		if !ok {
+			t.Errorf("model has no %s entry", arch)
+			continue
+		}
+		if a.URL == "" {
+			continue // placeholder until the dockermodel- release is cut
+		}
+		want := "https://github.com/wslkit/skrog/releases/download/dockermodel-v" + c.Version +
+			"/docker-model-" + c.Version + "-windows-" + arch + ".exe"
+		if a.URL != want {
+			t.Errorf("model %s URL %q, want %q", arch, a.URL, want)
 		}
 	}
 }

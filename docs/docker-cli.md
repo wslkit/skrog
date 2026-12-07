@@ -17,13 +17,17 @@ build:
 | `docker` | the Docker CLI | `<state>\bin\docker.exe` (on PATH) |
 | `docker compose` | Compose v2 plugin | `~/.docker/cli-plugins\docker-compose.exe` |
 | `docker buildx` | Buildx plugin | `~/.docker/cli-plugins\docker-buildx.exe` |
+| `docker model` | Docker Model Runner plugin: AI models on your machine ([models.md](models.md)) | `~/.docker/cli-plugins\docker-model.exe` |
 | `docker-credential-wincred` | Windows credential helper | `<state>\bin` (on PATH) |
 
 Nothing is fetched as "latest": the versions and per-download SHA-256 are compiled
 into the Skrog binary, exactly like the engine (see [PLAN.md](../PLAN.md) §04).
 The bytes come from each upstream project's own release assets — the docker CLI
 from `download.docker.com`, compose/buildx/wincred from their GitHub releases —
-so no Docker Desktop and no third-party mirror is involved.
+so no Docker Desktop and no third-party mirror is involved. The exceptions are
+the binaries upstream does not publish for Windows at all, the arm64
+`docker.exe` and `docker model`, which Skrog builds from source
+([below](#architecture-note-where-each-binary-comes-from)).
 
 ## After installing
 
@@ -34,6 +38,7 @@ and prepends it, so a **new** terminal resolves `docker` to the bundled CLI. Ver
 docker version
 docker compose version
 docker buildx version
+docker model version
 ```
 
 Another `docker` on PATH may win over the bundled one. `skrog doctor` flags it
@@ -229,7 +234,7 @@ things that exist rather than things anyone runs on a Windows laptop.
 ## Licensing
 
 The bundled tools are open source and redistributable: the docker CLI, Compose,
-and Buildx are Apache-2.0; the credential helper is MIT. Each project's LICENSE is
+Buildx and the Model Runner plugin are Apache-2.0; the credential helper is MIT. Each project's LICENSE is
 installed alongside the binaries in `<state>\bin\licenses`. Skrog is not
 affiliated with or endorsed by Docker, Inc.; "Docker" is a trademark of Docker,
 Inc.
@@ -246,7 +251,7 @@ CLI while reinstalling the engine; `skrog uninstall --purge` removes both.)
 
 ## Architecture note: where each binary comes from
 
-Both architectures get all four tools, but **not from the same place**, and the
+Both architectures get all five tools, but **not from the same place**, and the
 difference is worth knowing before you audit them.
 
 | tool | amd64 | arm64 |
@@ -255,6 +260,24 @@ difference is worth knowing before you audit them.
 | `compose` | upstream release | upstream release |
 | `buildx` | upstream release | upstream release |
 | `docker-credential-wincred` | upstream release | upstream release |
+| `docker model` | **built by Skrog** from `docker/model-runner` source | **built by Skrog** |
+
+### `docker model`: built here on both
+
+Docker publishes no Windows build of the Model Runner plugin on either
+architecture. `docker/model-runner` attaches no binaries to its releases, and
+the Windows plugin ships only inside Docker Desktop
+([#584](https://github.com/wslkit/skrog/issues/584)). It is Apache-2.0 and
+pure Go, and upstream's own release target cross-builds Windows with a plain
+`go build`, so Skrog does the same, for both architectures:
+`third_party/docker-model/`, published as a `dockermodel-v*` release with the
+same provenance and signed checksums as the arm64 `docker.exe`. The build is
+reproducible too. Two builds of v1.2.10 came out byte-identical
+(`69fb2ba0…` for amd64, `cb600801…` for arm64).
+
+Until the first `dockermodel-v*` release is published, its manifest entries
+are placeholders, and `skrog cli install` says it skipped `model` rather than
+installing anything unverified.
 
 ### Why one of them is ours
 

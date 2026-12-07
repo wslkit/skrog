@@ -8,9 +8,14 @@ import (
 	"testing"
 )
 
-// releasesJSON is the shape the GitHub API returns, with the two tag families
-// this repository actually publishes into one namespace.
+// releasesJSON is the shape the GitHub API returns, with the tag families this
+// repository publishes into one namespace: the app, the engine rootfs, and the
+// tools it builds because upstream does not (docker CLI #450, docker-model
+// #584). Their versions are numerically above the app's, so taking any of
+// them would tell skrog 0.3.0 to upgrade to 29.10.1 or 1.2.10.
 const releasesJSON = `[
+  {"tag_name":"dockermodel-v1.2.10","draft":false,"prerelease":false},
+  {"tag_name":"dockercli-v29.10.1","draft":false,"prerelease":false},
   {"tag_name":"rootfs-v29.8.0-1","draft":false,"prerelease":true},
   {"tag_name":"v0.3.0","draft":false,"prerelease":true},
   {"tag_name":"rootfs-v29.7.2-4","draft":false,"prerelease":true},
