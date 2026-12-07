@@ -10,6 +10,8 @@ import (
 	"github.com/wslkit/skrog/internal/autostart"
 	"github.com/wslkit/skrog/internal/doctor"
 	"github.com/wslkit/skrog/internal/provision"
+	"github.com/wslkit/skrog/internal/prune"
+	"github.com/wslkit/skrog/internal/regcache"
 	"github.com/wslkit/skrog/internal/selfexe"
 )
 
@@ -70,6 +72,18 @@ flags:
 		// deliberately does not know about (#507).
 		PublishedPorts: publishedPorts(
 			engineDialer(installedDistro(opts), "", opts.StateDir, slog.New(slog.DiscardHandler)), nil),
+		// Same reason: the cache probe drives the docker CLI (#576).
+		RegistryCache: func(ctx context.Context) *regcache.Status {
+			m, ok := engineManager(opts)
+			if !ok {
+				return nil
+			}
+			st, err := probeCache(ctx, prune.DockerRunner{}, opts, m)
+			if err != nil {
+				return nil
+			}
+			return &st
+		},
 	})
 
 	reg := doctor.Registry()

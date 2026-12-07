@@ -16,6 +16,7 @@ import (
 	"github.com/wslkit/skrog/internal/pipeproxy"
 	"github.com/wslkit/skrog/internal/procnet"
 	"github.com/wslkit/skrog/internal/provision"
+	"github.com/wslkit/skrog/internal/regcache"
 	"github.com/wslkit/skrog/internal/remote"
 	"github.com/wslkit/skrog/internal/runner"
 	"github.com/wslkit/skrog/internal/supervise"
@@ -154,6 +155,10 @@ type Facts struct {
 	// GUI is the WSLg passthrough state (#582).
 	GUI GUIStatus
 
+	// Cache is the registry cache's state (#576), or nil when it was not
+	// asked: the engine is down, or the caller supplied no probe.
+	Cache *regcache.Status
+
 	// Remotes are the registered remote engines (#138), so checkContext can tell
 	// "docker is on a remote we know" from "docker is aimed somewhere odd".
 	Remotes []remote.Info
@@ -289,6 +294,10 @@ type GatherOptions struct {
 	// cmd/skrog and which this package deliberately knows nothing about.
 	// Nil is allowed and means "not asked".
 	PublishedPorts func(ctx context.Context) []PublishedPort
+	// RegistryCache reads the registry cache's state, reachability included
+	// (#576). Supplied by the caller because it drives the docker CLI. Nil is
+	// allowed and means "not asked"; so does a nil return.
+	RegistryCache func(ctx context.Context) *regcache.Status
 }
 
 // Gather reads the machine into Facts, degrading gracefully: doctor is what you
@@ -387,6 +396,10 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		// needs the engine transport, which lives in cmd/skrog.
 		if opts.PublishedPorts != nil {
 			f.PublishedPorts = opts.PublishedPorts(ctx)
+		}
+		// Same gate (#82): the reachability half execs in the distro (#576).
+		if opts.RegistryCache != nil {
+			f.Cache = opts.RegistryCache(ctx)
 		}
 		// Same gate (#82), and only for containers that publish TCP: one
 		// exec reads every such container's listening sockets (#510).

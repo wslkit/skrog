@@ -91,6 +91,7 @@ func Registry() []Check {
 		checkVPN(),
 		checkGPU(),
 		checkGUI(),
+		checkCache(),
 		checkMultiArch(),
 		checkEmulation(),
 		checkPublishedPorts(),
