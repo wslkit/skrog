@@ -235,3 +235,8 @@ the mapping changes.
   dockerd's `userland-proxy` broke the return path. Fixed by defaulting
   `engine.userland-proxy` to `false`. There, loopback was broken; here loopback
   is the only thing that works.
+- **[#597](https://github.com/wslkit/skrog/issues/597)**: under mirrored
+  networking, a port published on `127.0.0.1` only was unreachable from
+  Windows, because Docker's anti-spoofing rule for loopback ports dropped
+  traffic from `loopback0`. Fixed; see [loopback ports reached from
+  Windows](vpn.md#loopback-ports-reached-from-windows).

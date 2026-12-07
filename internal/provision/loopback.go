@@ -38,6 +38,9 @@ const loopbackReplyMark = "0x100000/0x100000"
 // case. Idempotent (-C before -A, grep before ip rule add), because it runs
 // on every engine start and on a re-apply to a running one. IPv4 only:
 // Docker does not DNAT ::1, it relays it in userspace.
+//
+// The same script also lets Windows reach ports published on 127.0.0.1 only
+// (#597); see windowsLoopbackRule.
 func loopbackRepliesScript() string {
 	const (
 		comment = `-m comment --comment "skrog #592"`
@@ -51,16 +54,44 @@ func loopbackRepliesScript() string {
 		"iptables -t mangle -C " + pre + " 2>/dev/null || iptables -t mangle -A " + pre,
 		"ip rule | grep -q 'fwmark " + loopbackReplyMark + " lookup local' || " +
 			"ip rule add pref 0 fwmark " + loopbackReplyMark + " lookup local",
+		// Inserted, not appended: on a re-apply to a running engine Docker's
+		// drop rules are already there, and an ACCEPT below them never matches.
+		"iptables -t raw -C " + windowsLoopbackRule + " 2>/dev/null || " +
+			"iptables -t raw -I " + strings.Replace(windowsLoopbackRule, "PREROUTING", "PREROUTING 1", 1),
 	}, "\n")
 }
+
+// windowsLoopbackRule lets Windows reach ports published on 127.0.0.1 only,
+// under mirrored networking (#597).
+//
+// For every such port Docker adds a raw-table rule
+//
+//	-A PREROUTING -d 127.0.0.1/32 ! -i lo -p tcp --dport N -j DROP
+//
+// so that another host on the network cannot route a packet to the loopback
+// address and reach a port that was meant for this machine only. Under
+// mirrored networking, Windows' own connections to localhost arrive on
+// loopback0, not lo, and that rule drops them too. A port published on all
+// interfaces has no such rule, which is why `-p 8080:80` worked and
+// `-p 127.0.0.1:8080:80` did not. Tools publish on 127.0.0.1 precisely because
+// it is the safe choice: `docker model install-runner` does it for its
+// unauthenticated API (#584), and so does the registry cache.
+//
+// Accepting loopback0 alone keeps Docker's protection where it matters.
+// loopback0 is WSL's link to the Windows host's own loopback, so only this
+// machine reaches it; packets from the network arrive on eth0 and are still
+// dropped. In NAT mode there is no loopback0, so the rule never matches.
+// Docker appends its per-port rules, so this one, inserted first, stays ahead
+// of the rules for containers started later.
+const windowsLoopbackRule = `PREROUTING -i loopback0 -d 127.0.0.0/8 -m comment --comment "skrog #597" -j ACCEPT`
 
 // applyLoopbackReplies installs the #592 fix. Best-effort, like the rest of
 // the network setup: an engine without it still runs, and the symptom is a
 // slow cache that `skrog cache status` names.
 func (p *Provisioner) applyLoopbackReplies(ctx context.Context, opts Options) {
 	if out, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c", loopbackRepliesScript()); err != nil {
-		p.logger().Warn("could not route loopback replies locally; under mirrored networking "+
-			"loopback-published ports (the registry cache) will not answer inside the engine",
+		p.logger().Warn("could not set up loopback ports for mirrored networking; loopback-published "+
+			"ports (the registry cache, docker model) may not answer inside the engine or from Windows",
 			"error", err, "output", strings.TrimSpace(out))
 	}
 }
