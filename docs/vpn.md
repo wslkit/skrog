@@ -103,6 +103,34 @@ The one thing the userland proxy still does better is publishing on an address
 the NAT path cannot see; if you need that, turn it back on and reach containers
 by their IP instead.
 
+### Loopback ports reached from inside the engine
+
+The reverse direction is a second problem. Here the connection to a port
+published on `127.0.0.1` is opened inside the WSL VM, most often by dockerd
+itself, which reaches [`skrog cache`](registry-cache.md) at
+`http://127.0.0.1:5000`. Mirrored mode routes all TCP and UDP to `127.0.0.1`
+out to Windows through policy rules. Packets arriving on WSL's own interfaces
+are exempt, but container bridges aren't. The request reaches the container,
+and its reply, rewritten back to `127.0.0.1`, is sent to Windows instead of
+the waiting socket. dockerd times out on the mirror and pulls from Docker Hub
+directly, or crawls through the cache at about one request every 30 seconds
+(#592).
+
+On every engine start, Skrog marks connections opened inside the VM to
+`127.0.0.0/8` and routes their replies locally, ahead of WSL's rules. Windows'
+own localhost connections aren't marked, so their replies still go back to
+Windows. The rules carry the comment `skrog #592`:
+
+```
+iptables -t mangle -S | grep 'skrog #592'
+ip rule | grep 'fwmark 0x100000/0x100000'
+```
+
+They are VM-wide, like all WSL2 networking: every distro shares the same
+kernel, and `wsl --shutdown` clears them. Outside mirrored mode they change
+nothing, because the kernel's own first rule already routes these replies
+locally.
+
 ## Why the global settings stay advisory
 
 `skrog doctor` names the VPN and shows the exact settings rather than applying

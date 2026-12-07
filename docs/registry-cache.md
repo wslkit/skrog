@@ -72,9 +72,12 @@ in each case the cache looks healthy and does nothing:
   ```
 
   `reachChecked` is false when the question couldn't be asked, for example on a
-  stopped cache. `reachError` holds the reason. Try `skrog restart` first; if it
-  persists, `docker logs skrog-cache` and `skrog logs --source dockerd` show
-  which side is failing.
+  stopped cache. `reachError` holds the reason. Under mirrored networking, the
+  usual cause was WSL routing the cache's replies to Windows. Skrog fixes that
+  routing on every engine start (see
+  [vpn.md](vpn.md#loopback-ports-reached-from-inside-the-engine)). If it still
+  happens, try `skrog restart`; if it persists, `docker logs skrog-cache` and
+  `skrog logs --source dockerd` show which side is failing.
 
 `skrog doctor` runs the same checks when the engine is running and the cache is
 enabled. It reports them as warnings, not failures, because pulls still work.

@@ -43,6 +43,14 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`skrog cache` works under mirrored networking** (#592). With `networkingMode=mirrored`,
+  replies from a container to a connection opened inside the WSL VM to a port published on
+  `127.0.0.1` were routed out to Windows and lost. dockerd timed out on the cache, so pulls
+  either bypassed it and went to Docker Hub or crawled through it at about 30 seconds per
+  request. Skrog now marks connections opened inside the VM to `127.0.0.0/8` on every engine start and routes their
+  replies locally, ahead of WSL's own routing rules. Windows → `-p` ports are unaffected. A pull that took
+  minutes now takes seconds. See
+  [docs/vpn.md](docs/vpn.md#loopback-ports-reached-from-inside-the-engine).
 - **Engine 29.10.1 brings upstream fixes**:
   - Image builds that send `Expect: 100-continue` no longer fail with "http: invalid Read
     on closed Body" (moby/moby#54228), a Go 1.27 regression in 29.10.0. Clients going
