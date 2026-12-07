@@ -61,6 +61,15 @@ useful than saying where the real one is.
   --engine-version 29.7.2`, and the `target remove <name> [--yes]` form in the help,
   printed the usage text and did nothing, because flags were only read before the verb.
   Both commands now use the same parsing as `snapshot` and `runner` (#244).
+- **Under mirrored networking, ports published on `127.0.0.1` are reachable from Windows**
+  (#597). `docker run -p 127.0.0.1:8080:80` answered inside the VM but not on Windows'
+  `localhost`, while `-p 8080:80` worked. For every loopback-published port, Docker drops
+  packets to it that don't arrive on `lo`, and under mirrored mode Windows' own localhost
+  traffic arrives on `loopback0`. Skrog now accepts loopback traffic from `loopback0`
+  ahead of those rules on every engine start, and when the supervisor adopts a running
+  engine. Traffic from the network still arrives on `eth0` and is still dropped. This was
+  what made `docker model install-runner` (#584) time out on its first run. See
+  [docs/vpn.md](docs/vpn.md#loopback-ports-reached-from-windows).
 - **`skrog uninstall` removes Skrog's own state** (#577). It used to remove only the distro
   and the install manifest, then report "Nothing else on the system was modified" while the
   agent secret, settings, logs and every downloaded engine image (hundreds of MB) stayed in

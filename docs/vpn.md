@@ -131,6 +131,31 @@ kernel, and `wsl --shutdown` clears them. Outside mirrored mode they change
 nothing, because the kernel's own first rule already routes these replies
 locally.
 
+### Loopback ports reached from Windows
+
+A port published on `127.0.0.1` only (`docker run -p 127.0.0.1:8080:80`) is
+the safe way to publish something meant for this machine alone, and tools do
+it for you: `docker model install-runner` publishes its API on
+`127.0.0.1:12434`. Under mirrored networking, Windows could not reach such a
+port, though `-p 8080:80` worked (#597).
+
+For every port published on `127.0.0.1`, Docker adds a rule that drops packets
+addressed to it unless they arrive on `lo`, so other hosts on the network can't
+route to the loopback address. Under mirrored mode, Windows' own localhost
+connections arrive on `loopback0`, WSL's link to the Windows host's loopback,
+so that rule dropped them too.
+
+On every engine start, Skrog accepts loopback traffic arriving on `loopback0`
+ahead of Docker's rules. Only this machine reaches `loopback0`; traffic from
+the network still arrives on `eth0` and is still dropped. The rule carries the
+comment `skrog #597`:
+
+```
+iptables -t raw -S PREROUTING | grep 'skrog #597'
+```
+
+Outside mirrored mode there is no `loopback0`, so the rule never matches.
+
 ## Why the global settings stay advisory
 
 `skrog doctor` names the VPN and shows the exact settings rather than applying
