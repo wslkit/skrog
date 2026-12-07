@@ -115,13 +115,24 @@ func TestIdleVetoedWhenBusyUnknown(t *testing.T) {
 	}
 }
 
+// On the fake clock (#589): the real-time version needed two ticks to land
+// inside a 50 ms window, the same shape that flaked on a loaded arm64 runner.
 func TestIdleRespectsRecentTraffic(t *testing.T) {
-	s, e, act, _ := idleSup(t)
-	act.set(0, time.Now()) // a connection just closed
+	s, e, _, clk := clockedIdleSup(t)
+	act := s.Activity.(*fakeActivity)
+	act.set(0, clk.Now()) // a connection just closed
 
-	runTicks(s, 2, 5*time.Millisecond)
+	s.TickForTest(context.Background())
+	clk.Advance(4 * time.Minute)
+	s.TickForTest(context.Background())
 	if _, stops := e.counts(); stops != 0 {
-		t.Error("engine idled before the timeout elapsed after the last connection")
+		t.Fatal("engine idled 4m after the last connection, inside a 5m timeout")
+	}
+
+	clk.Advance(2 * time.Minute)
+	s.TickForTest(context.Background())
+	if _, stops := e.counts(); stops != 1 {
+		t.Errorf("stopped %d times a full timeout after the last connection, want 1", stops)
 	}
 }
 
