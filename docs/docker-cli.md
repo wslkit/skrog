@@ -275,9 +275,8 @@ same provenance and signed checksums as the arm64 `docker.exe`. The build is
 reproducible too. Two builds of v1.2.10 came out byte-identical
 (`69fb2ba0…` for amd64, `cb600801…` for arm64).
 
-Until the first `dockermodel-v*` release is published, its manifest entries
-are placeholders, and `skrog cli install` says it skipped `model` rather than
-installing anything unverified.
+The release is [`dockermodel-v1.2.10`](https://github.com/wslkit/skrog/releases/tag/dockermodel-v1.2.10),
+and its digests are the ones above: the CI build matched the local builds.
 
 ### Why one of them is ours
 

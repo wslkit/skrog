@@ -59,14 +59,14 @@ func runCLIInstall(args []string) int {
 		fmt.Fprintf(os.Stderr, `usage: skrog cli install [--no-path]
 
 Downloads and installs the upstream Docker command-line tools pinned in this
-build — the docker CLI, the compose and buildx plugins, and the wincred
+build — the docker CLI, the compose, buildx and model plugins, and the wincred
 credential helper — so you can uninstall Docker Desktop and still run docker on
 Windows. Every download is checksum-verified against the embedded manifest;
 nothing is fetched as "latest".
 
 The docker CLI and the credential helper go in the bin/ directory under the
-state dir (added to your user PATH unless --no-path); compose and buildx go in
-docker's cli-plugins directory so `+"`docker compose`"+` and `+"`docker buildx`"+` work.
+state dir (added to your user PATH unless --no-path); the plugins go in
+docker's cli-plugins directory so `+"`docker compose`"+`, `+"`docker buildx`"+` and `+"`docker model`"+` work.
 
 Exit codes: 0 ok, %d error, %d usage.
 
@@ -129,7 +129,7 @@ flags:
 	}
 
 	warnIfShadowed(binDir)
-	fmt.Printf("\nVerify in a new terminal:  docker version   docker compose version   docker buildx version\n")
+	fmt.Printf("\nVerify in a new terminal:  docker version   docker compose version   docker buildx version   docker model version\n")
 	return exitOK
 }
 

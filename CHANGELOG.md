@@ -30,9 +30,8 @@ useful than saying where the real one is.
   Skrog's engine. Docker publishes no Windows build of the plugin outside Docker Desktop,
   so Skrog builds it from the pinned v1.2.10 commit for amd64 and arm64
   (`third_party/docker-model/`). The build is reproducible, and it's published as a new
-  `dockermodel-v*` release stream with provenance and signed checksums. Until the first
-  such release exists, `cli install` reports the plugin as not available rather than
-  installing anything unverified. See [docs/models.md](docs/models.md).
+  `dockermodel-v*` release stream with provenance and signed checksums, starting with
+  `dockermodel-v1.2.10`. See [docs/models.md](docs/models.md).
 - **Hardware graphics and video in containers on any GPU: `skrog.dev/gpu`** (#583). A
   container that asks for `--device skrog.dev/gpu=all` gets OpenGL on the GPU through
   WSL's D3D12 driver instead of llvmpipe software rendering, whether the GPU is Intel,
