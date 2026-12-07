@@ -296,18 +296,32 @@ func boolCount(bs ...bool) int {
 func runUninstall(args []string) int {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	var (
-		distro   = fs.String("distro", "", "WSL distro name (default: from the install manifest)")
-		stateDir = fs.String("state-dir", "", "override Skrog's state directory")
-		yes      = fs.Bool("yes", false, "skip the confirmation prompt")
+		distro    = fs.String("distro", "", "WSL distro name (default: from the install manifest)")
+		stateDir  = fs.String("state-dir", "", "override Skrog's state directory")
+		yes       = fs.Bool("yes", false, "skip the confirmation prompt")
+		keepCache = fs.Bool("keep-cache", false, "keep the downloaded engine image, so a reinstall skips the download")
+		purge     = fs.Bool("purge", false, "also delete snapshots, the audit log and the docker CLI bundle")
 	)
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, `usage: skrog uninstall [--yes]
+		fmt.Fprintf(os.Stderr, `usage: skrog uninstall [--yes] [--keep-cache] [--purge]
 
 Stops the supervisor, unregisters the engine distro and removes Skrog's own
-state. Nothing else on the system is touched.
+state: settings, logs, secrets and the downloaded engine image. Nothing else
+on the system is touched.
 
 This DELETES the distro, and with it every image, container and volume it
 holds. Export anything you want to keep first.
+
+Three things in the state directory are yours rather than the engine's, and
+stay unless you pass --purge:
+
+  snapshots\   images and volumes exported with `+"`skrog snapshot`"+`
+  audit.log    the audit record, if `+"`config set audit on`"+` was used
+  bin\         the docker CLI from `+"`skrog cli install`"+`, which may drive
+               other engines (`+"`skrog cli uninstall`"+` removes just that)
+
+Uninstall lists what it kept. Files in the state directory that Skrog did not
+create are never deleted.
 
 Named engines (`+"`skrog target create`"+`) under the same state directory are
 removed too, and the prompt lists them. To remove just one, use
@@ -355,7 +369,8 @@ flags:
 
 	if !*yes {
 		fmt.Printf("This will unregister the WSL distro %q and delete all images, "+
-			"containers and volumes in it.\n", target)
+			"containers and volumes in it,\nand remove Skrog's settings, logs and "+
+			"downloads from %s.\n", target, baseDir)
 		if len(namedEngines) > 0 {
 			fmt.Printf("It will also remove the %d named engine(s) %s, with everything in them.\n",
 				len(namedEngines), strings.Join(namedEngines, ", "))
@@ -463,8 +478,58 @@ flags:
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
 	}
-	fmt.Println("Removed. Nothing else on the system was modified.")
+
+	// Then the state dir itself (#577). Uninstall used to stop at the distro
+	// and the manifest, and still say "nothing else was modified" over the
+	// agent secret and ~200 MB of rootfs tarballs.
+	if *purge {
+		// Through the CLI's own uninstall, so its PATH entry goes with it.
+		if err := removeCLIBundle(baseDir); err != nil {
+			fmt.Fprintln(os.Stderr, "skrog: the docker CLI bundle was not removed")
+		}
+	}
+	res, err := provision.RemoveState(baseDir, *keepCache, *purge)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
+	}
+	printStateCleanup(baseDir, res)
+	if err != nil {
+		return exitError
+	}
 	return exitOK
+}
+
+// printStateCleanup ends an uninstall by saying what is still on disk and
+// why, instead of a blanket "nothing else was modified" (#577).
+func printStateCleanup(stateDir string, res provision.StateCleanup) {
+	fmt.Println("Removed. Nothing else on the system was modified.")
+	if len(res.Kept) == 0 && len(res.Unknown) == 0 {
+		return
+	}
+	fmt.Printf("\nStill in %s:\n", stateDir)
+	for _, k := range res.Kept {
+		fmt.Printf("  %-12s %s\n", k, keptReason(k))
+	}
+	for _, u := range res.Unknown {
+		fmt.Printf("  %-12s not created by Skrog, left alone\n", u)
+	}
+	if len(res.Kept) > 0 {
+		fmt.Println("\n`skrog uninstall --purge` removes the kept items too; it is safe to run again.")
+	}
+}
+
+func keptReason(name string) string {
+	switch {
+	case name == "snapshots":
+		return "your exported images and volumes"
+	case strings.HasPrefix(name, "audit.log"):
+		return "the audit record"
+	case name == "bin":
+		return "the docker CLI (`skrog cli uninstall` removes it)"
+	case name == "rootfs":
+		return "the engine download, kept by --keep-cache"
+	}
+	return "kept"
 }
 
 // contextIsOurs decides whether `skrog uninstall` may remove the shared

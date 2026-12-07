@@ -220,7 +220,18 @@ func runCLIUninstall(args []string) int {
 		return exitUsage
 	}
 	opts := optsWithResolvedStateDir(provision.Options{StateDir: *stateDir})
-	binDir := cliBinDir(opts.StateDir)
+	if removeCLIBundle(opts.StateDir) != nil {
+		return exitError
+	}
+	fmt.Println("Docker CLI bundle removed.")
+	return exitOK
+}
+
+// removeCLIBundle undoes `skrog cli install`: the plugins it placed, its PATH
+// entry and its bin dir. Shared with `skrog uninstall --purge` (#577), which
+// must not delete bin/ and leave a PATH entry pointing at nothing.
+func removeCLIBundle(stateDir string) error {
+	binDir := cliBinDir(stateDir)
 	pluginDir := cliPluginDir()
 
 	m, _ := dockercli.Load()
@@ -241,10 +252,9 @@ func runCLIUninstall(args []string) int {
 	}
 	if err := os.RemoveAll(binDir); err != nil {
 		fmt.Fprintf(os.Stderr, "skrog: removing %s: %v\n", binDir, err)
-		return exitError
+		return err
 	}
-	fmt.Println("Docker CLI bundle removed.")
-	return exitOK
+	return nil
 }
 
 // warnIfShadowed notes when the docker that resolves on PATH is NOT the one we

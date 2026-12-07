@@ -68,7 +68,7 @@ _skrog() {
             supervise) flags="--distro --no-context --pipe --state-dir" ;;
             top) flags="--interval --json --no-stream --once --state-dir --stream" ;;
             target) flags="--autostart --engine-version --headless --json --locked --offline --rootfs-sha256 --rootfs-url --state-dir --yes" ;;
-            uninstall) flags="--distro --state-dir --yes" ;;
+            uninstall) flags="--distro --keep-cache --purge --state-dir --yes" ;;
             use) flags="--state-dir" ;;
             upgrade) flags="--apply --check --dry-run --force --json --offline --state-dir --timeout --yes" ;;
             wsl-integrate) flags="--remove --state-dir" ;;

@@ -241,8 +241,8 @@ skrog cli uninstall
 ```
 
 removes the bundled tools and takes the `bin` directory back off your PATH. (Plain
-`skrog uninstall` removes the engine; the CLI bundle is managed separately so you
-can keep the CLI while reinstalling the engine.)
+`skrog uninstall` removes the engine but keeps the CLI bundle, so you can keep the
+CLI while reinstalling the engine; `skrog uninstall --purge` removes both.)
 
 ## Architecture note: where each binary comes from
 
