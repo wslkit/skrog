@@ -50,6 +50,14 @@ useful than saying where the real one is.
     `skrog proxy --no-rewrite` and direct use of the distro's `/var/run/docker.sock` did.
   - `docker network rm` no longer fails with "has active endpoints" for endpoints that no
     longer exist (moby/moby#54281).
+- **`skrog cache status` and `skrog doctor` now say when the engine can't reach the
+  registry cache** (#576). When the mirror can't be reached, pulls don't fail: dockerd falls back to the
+  upstream, so nothing is cached and the rate limit is back. `cache status` still reported
+  `running`. It now asks the mirror's `/v2/` from inside the engine distro, where dockerd
+  asks it, with a 4-second bound, and prints a warning with the reason. `--json` has new
+  `reachable`, `reachChecked` and `reachError` fields. `skrog doctor` has a new
+  `cache` check that warns on an unreachable mirror, a stopped cache container or a cache the engine isn't
+  pointed at.
 
 ## [0.12.0] — 2026-11-20
 
