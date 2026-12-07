@@ -43,6 +43,14 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`skrog uninstall` removes Skrog's own state** (#577). It used to remove only the distro
+  and the install manifest, then report "Nothing else on the system was modified" while the
+  agent secret, settings, logs and every downloaded engine image (hundreds of MB) stayed in
+  the state directory. It now removes everything Skrog creates there. Your exported
+  snapshots, the audit log and the docker CLI bundle stay, and uninstall lists them;
+  `--purge` removes them too, taking the CLI's PATH entry with it. `--keep-cache` keeps the
+  engine download for a reinstall. Files Skrog didn't create are never deleted, and a test
+  fails if new code writes a state file that uninstall doesn't know about.
 - **`skrog cache` works under mirrored networking** (#592). With `networkingMode=mirrored`,
   replies from a container to a connection opened inside the WSL VM to a port published on
   `127.0.0.1` were routed out to Windows and lost. dockerd timed out on the cache, so pulls

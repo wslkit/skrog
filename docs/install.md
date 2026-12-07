@@ -308,10 +308,26 @@ which case `winget upgrade wslkit.skrog` or `scoop update skrog` does, and
 skrog uninstall
 ```
 
-Removes the distro, the supervisor registration and the docker context. It asks
-before deleting engine data — images and volumes — because that is not
-recoverable. Then remove `skrog.exe` the way it arrived: delete the folder from
-step 1, or `winget uninstall wslkit.skrog`, or `scoop uninstall skrog`.
+Removes the distro, the supervisor registration and the docker context. It also
+removes Skrog's own state from `%LOCALAPPDATA%\Skrog`: settings, logs, the agent
+secret and the downloaded engine image. It asks first, because the images and
+volumes in the distro can't be recovered.
+
+Three things in that folder belong to you rather than the engine, and stay
+unless you pass `--purge`:
+
+| Kept | What it is |
+|---|---|
+| `snapshots\` | images and volumes you exported with `skrog snapshot` |
+| `audit.log` | the audit record, if you turned auditing on |
+| `bin\` | the docker CLI from `skrog cli install`, which can drive other engines; `skrog cli uninstall` removes just that |
+
+Uninstall lists anything it kept. It never deletes a file it didn't create.
+`--keep-cache` keeps the engine image download (about 100 MB per version), so a
+reinstall doesn't fetch it again.
+
+Then remove `skrog.exe` the way it arrived: delete the folder from step 1, or
+`winget uninstall wslkit.skrog`, or `scoop uninstall skrog`.
 
 ## If something goes wrong
 

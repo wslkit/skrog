@@ -1294,13 +1294,25 @@ flags:
 remove the engine distro and Skrog's state
 
 ```
-usage: skrog uninstall [--yes]
+usage: skrog uninstall [--yes] [--keep-cache] [--purge]
 
 Stops the supervisor, unregisters the engine distro and removes Skrog's own
-state. Nothing else on the system is touched.
+state: settings, logs, secrets and the downloaded engine image. Nothing else
+on the system is touched.
 
 This DELETES the distro, and with it every image, container and volume it
 holds. Export anything you want to keep first.
+
+Three things in the state directory are yours rather than the engine's, and
+stay unless you pass --purge:
+
+  snapshots\   images and volumes exported with `skrog snapshot`
+  audit.log    the audit record, if `config set audit on` was used
+  bin\         the docker CLI from `skrog cli install`, which may drive
+               other engines (`skrog cli uninstall` removes just that)
+
+Uninstall lists what it kept. Files in the state directory that Skrog did not
+create are never deleted.
 
 Named engines (`skrog target create`) under the same state directory are
 removed too, and the prompt lists them. To remove just one, use
@@ -1311,6 +1323,10 @@ Exit codes: 0 ok, 1 error.
 flags:
   -distro string
     	WSL distro name (default: from the install manifest)
+  -keep-cache
+    	keep the downloaded engine image, so a reinstall skips the download
+  -purge
+    	also delete snapshots, the audit log and the docker CLI bundle
   -state-dir string
     	override Skrog's state directory
   -yes
