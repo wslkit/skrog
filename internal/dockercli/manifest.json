@@ -36,8 +36,8 @@
     "built here for BOTH architectures: upstream publishes no Windows build at",
     "all (docker/model-runner releases carry no assets; Windows binaries ship",
     "only inside Docker Desktop). Its URLs point at a dockermodel- release of",
-    "this repository; see third_party/docker-model/. Until that release is cut",
-    "its entries are placeholders and cli install skips it.",
+    "this repository; see third_party/docker-model/. The build is reproducible:",
+    "rebuilding the pinned commit gives the same digests as below.",
     "",
     "Licenses: docker/cli, docker/compose, docker/buildx and docker/model-runner",
     "are Apache-2.0; docker-credential-helpers is MIT. Stage() lays each LICENSE beside the",
@@ -107,8 +107,14 @@
       "license": "Apache-2.0",
       "licenseURL": "https://raw.githubusercontent.com/docker/model-runner/main/LICENSE",
       "arch": {
-        "amd64": { "url": "", "sha256": "" },
-        "arm64": { "url": "", "sha256": "" }
+        "amd64": {
+          "url": "https://github.com/wslkit/skrog/releases/download/dockermodel-v1.2.10/docker-model-1.2.10-windows-amd64.exe",
+          "sha256": "69fb2ba0669c66fa3531f49216d35f2b676439a69a65f86436077d32dfd9c4bd"
+        },
+        "arm64": {
+          "url": "https://github.com/wslkit/skrog/releases/download/dockermodel-v1.2.10/docker-model-1.2.10-windows-arm64.exe",
+          "sha256": "cb60080191c2a0c491b9389ec3990af93067f153a78f9d024e1a37c27ef501c4"
+        }
       }
     },
     {
