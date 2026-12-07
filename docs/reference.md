@@ -930,7 +930,7 @@ the docker context, such as VS Code Dev Containers — talks to the remote engin
 `use local` switches back to the local skrog context. Certificates are copied
 under the state dir and never printed.
 
-Flags come before the verb. Exit codes: 0 ok, 1 error, 2 usage, 3 no such remote.
+Flags go before or after the verb. Exit codes: 0 ok, 1 error, 2 usage, 3 no such remote.
 
 flags:
   -certs add
@@ -1280,7 +1280,7 @@ and a name may not be one of your remotes.
 remove DELETES the engine's distro and with it every image, container and volume
 in it. The default engine and remotes are never touched.
 
-Flags come before the verb. Exit codes: 0 ok, 1 error, 2 usage, 3 no such target,
+Flags go before or after the verb. Exit codes: 0 ok, 1 error, 2 usage, 3 no such target,
 4 unsupported platform.
 
 flags:
