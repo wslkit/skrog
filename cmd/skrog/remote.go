@@ -40,13 +40,16 @@ the docker context, such as VS Code Dev Containers — talks to the remote engin
 `+"`use local`"+` switches back to the local skrog context. Certificates are copied
 under the state dir and never printed.
 
-Flags come before the verb. Exit codes: 0 ok, %d error, %d usage, %d no such remote.
+Flags go before or after the verb. Exit codes: 0 ok, %d error, %d usage, %d no such remote.
 
 flags:
 `, exitError, exitUsage, exitNotFound)
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	// Flags on either side of the verb and name, as `skrog target` accepts:
+	// `remote add work --host ... --certs ...` reads the way people type it.
+	rest, err := parseInterleaved(fs, args)
+	if err != nil {
 		return exitUsage
 	}
 
@@ -54,7 +57,6 @@ flags:
 	rm := &remote.Manager{StateDir: base}
 	dc := &dockerctx.Manager{}
 	ctx := context.Background()
-	rest := fs.Args()
 
 	switch {
 	case len(rest) == 0 || (rest[0] == "list" && len(rest) == 1):

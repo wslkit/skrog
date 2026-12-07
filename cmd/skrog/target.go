@@ -65,21 +65,24 @@ and a name may not be one of your remotes.
 remove DELETES the engine's distro and with it every image, container and volume
 in it. The default engine and remotes are never touched.
 
-Flags come before the verb. Exit codes: 0 ok, %d error, %d usage, %d no such target,
+Flags go before or after the verb. Exit codes: 0 ok, %d error, %d usage, %d no such target,
 %d unsupported platform.
 
 flags:
 `, tgt.Local, exitError, exitUsage, exitNotFound, exitUnsupported)
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	// Flags on either side of the verb and name: docs/targets.md writes
+	// `target create proj-b --engine-version 29.7.2`, which a plain Parse
+	// turned into a usage error.
+	rest, err := parseInterleaved(fs, args)
+	if err != nil {
 		return exitUsage
 	}
 
 	base := targetBase(*stateDir)
 	ctx, stop := interruptible()
 	defer stop()
-	rest := fs.Args()
 
 	switch {
 	case len(rest) == 0 || (rest[0] == "list" && len(rest) == 1):

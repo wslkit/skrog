@@ -56,6 +56,11 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`skrog target` and `skrog remote` accept flags after the verb and name.** The
+  commands in [docs/targets.md](docs/targets.md), such as `skrog target create proj-b
+  --engine-version 29.7.2`, and the `target remove <name> [--yes]` form in the help,
+  printed the usage text and did nothing, because flags were only read before the verb.
+  Both commands now use the same parsing as `snapshot` and `runner` (#244).
 - **`skrog uninstall` removes Skrog's own state** (#577). It used to remove only the distro
   and the install manifest, then report "Nothing else on the system was modified" while the
   agent secret, settings, logs and every downloaded engine image (hundreds of MB) stayed in
