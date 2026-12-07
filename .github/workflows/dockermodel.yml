@@ -1,0 +1,133 @@
+name: docker-model
+
+# Builds the docker-model CLI plugin (`docker model`, #584) for Windows amd64
+# and arm64. Upstream publishes no Windows build of it: docker/model-runner's
+# releases carry no assets, and Windows binaries exist only inside Docker
+# Desktop. third_party/docker-model/build.sh carries the reasoning, including
+# why both architectures are built here when third_party/docker-cli builds
+# only arm64.
+#
+# When upstream attaches Windows assets to its releases, the manifest points at
+# them and this workflow is deleted.
+
+on:
+  push:
+    branches: [main]
+    paths: ['third_party/docker-model/**', '.github/workflows/dockermodel.yml']
+  pull_request:
+    paths: ['third_party/docker-model/**', '.github/workflows/dockermodel.yml']
+  # A plugin release (tag: dockermodel-vX.Y.Z) rebuilds and attaches its
+  # assets. Other release namespaces skip the publish job.
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build docker-model.exe (windows/amd64, windows/arm64)
+    # Cross-compiled: the plugin is pure Go with CGO off, so an x86-64 runner
+    # produces the same binaries an arm64 one would.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: shellcheck
+        run: shellcheck -x -P SCRIPTDIR third_party/docker-model/*.sh
+
+      - name: build
+        run: ./third_party/docker-model/build.sh "$GITHUB_WORKSPACE/out"
+
+      # build.sh already checks the PE machine types. Repeated outside the
+      # script so a bug in its own parsing cannot pass its own test.
+      - name: each binary is the architecture its name says
+        run: |
+          for exe in out/docker-model-*-windows-*.exe; do
+            machine=$(python3 - "$exe" <<'PY'
+          import struct, sys
+          with open(sys.argv[1], 'rb') as f:
+              f.seek(0x3c)
+              off = struct.unpack('<I', f.read(4))[0]
+              f.seek(off)
+              assert f.read(4) == b'PE\0\0', 'not a PE file'
+              print('%04x' % struct.unpack('<H', f.read(2))[0])
+          PY
+            )
+            case "$exe" in
+              *-amd64.exe) want=8664 ;;
+              *-arm64.exe) want=aa64 ;;
+              *) echo "unexpected file $exe" >&2; exit 1 ;;
+            esac
+            echo "$exe: PE machine type 0x$machine"
+            [ "$machine" = "$want" ] || { echo "expected 0x$want" >&2; exit 1; }
+          done
+
+      - name: report
+        run: |
+          {
+            echo '### docker-model (windows/amd64, windows/arm64)'
+            echo ''
+            echo '```'
+            cat out/*.commit.txt
+            cat out/*.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: docker-model-windows
+          path: out/
+          retention-days: 14
+
+  publish:
+    name: attach to release
+    needs: build
+    # Only docker-model releases: the release event does not say what is being
+    # released, so the guard asks "is this mine" positively (RELEASING.md).
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'dockermodel-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: docker-model-windows
+          path: out
+
+      # These binaries exist nowhere else, so their provenance has to come from
+      # here: tied to this workflow, this repository and this commit.
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: 'out/docker-model-*-windows-*.exe'
+
+      - uses: sigstore/cosign-installer@v3
+      - name: sign the checksums
+        run: |
+          shopt -s nullglob
+          sumfiles=(out/*.sha256)
+          if [ ${#sumfiles[@]} -eq 0 ]; then
+            echo "no .sha256 to sign; the build produced nothing" >&2
+            exit 1
+          fi
+          for sums in "${sumfiles[@]}"; do
+            cosign sign-blob --yes --bundle "$sums.cosign.bundle" "$sums"
+            cosign verify-blob \
+              --bundle "$sums.cosign.bundle" \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$sums"
+          done
+
+      - name: upload release assets
+        # TAG/REPO via env, not spliced into the command (#87): this job holds
+        # contents: write.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" out/* --clobber --repo "$REPO"

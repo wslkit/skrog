@@ -1,12 +1,13 @@
 # Releasing
 
-Three independent release streams, deliberately kept apart:
+Four independent release streams, deliberately kept apart:
 
 | stream | tag | what it publishes | workflow |
 |---|---|---|---|
 | **rootfs** | `rootfs-vX.Y.Z-N` | one engine tarball **per architecture**, each with its `.sha256` and an SPDX SBOM | `rootfs.yml` |
 | **app** | `vX.Y.Z` | `skrog.exe` for amd64 and arm64, zipped, plus `SHA256SUMS` | `release.yml` |
 | **docker CLI** | `dockercli-vX.Y.Z` | the Windows **arm64** `docker.exe` upstream does not publish (#450), with its `.sha256` | `dockercli.yml` |
+| **docker model** | `dockermodel-vX.Y.Z` | the `docker-model.exe` plugin for Windows **amd64 and arm64**, which upstream does not publish (#584), each with its `.sha256` | `dockermodel.yml` |
 
 They are separate because they version independently: an engine security patch
 should not require an app release, a docker CLI bump is upstream's schedule
@@ -169,6 +170,34 @@ rootfs stream, one step shorter because there is a single artifact.
    asymmetry is deliberate and argued in `docs/docker-cli.md`; a test fails if
    the amd64 URL ever stops pointing at `download.docker.com`, so changing it
    is a decision rather than a slip.
+
+## Cutting a docker model release
+
+The `docker model` plugin (#584). Upstream publishes no Windows build on either
+architecture, so both come from here until it does. Same shape as the docker
+CLI release, with two artifacts.
+
+1. **Pin the version.** `third_party/docker-model/versions.env` carries
+   `MODEL_VERSION`, `MODEL_TAG` and `MODEL_SHA`. docker/model-runner's `v*`
+   tags are lightweight, so the commit is
+
+   ```
+   git ls-remote https://github.com/docker/model-runner 'refs/tags/vX.Y.Z'
+   ```
+
+   It must equal the `model` component's `version` in
+   `internal/dockercli/manifest.json`; a test asserts that.
+
+2. **Cut the release.** Tag `dockermodel-v<version>`, matching
+   `MODEL_VERSION`. Publishing triggers `dockermodel.yml`, which builds both
+   architectures, checks each PE header, attests, signs the checksums and
+   attaches everything. **`--latest=false`**, as for the docker CLI.
+
+3. **Point the manifest at it.** Put both URLs and `.sha256` values into the
+   `model` component. The build is reproducible, so running
+   `third_party/docker-model/build.sh` locally should give the same digests as
+   the release; check before pinning. A test fails if a URL is not this
+   repository's `dockermodel-v<version>` asset.
 
 ## Dry runs
 

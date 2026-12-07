@@ -139,6 +139,11 @@ docker context. Nothing else on the system is touched.
 - **CUDA**: `docker run --device nvidia.com/gpu=all …` (or `--gpus all`) runs Ollama, vLLM
   and PyTorch. It's a hookless CDI spec that works on the musl engine, with no toolkit
   installed ([docs/gpu.md](docs/gpu.md))
+- **Local AI models, Docker Desktop's way**: `docker model install-runner --gpu cuda`, then
+  `docker model run ai/smollm2` runs a language model on your GPU, with an OpenAI-compatible
+  API on `localhost:12434`. `skrog cli install` includes the `docker model` plugin, which
+  Docker publishes for Windows only inside Desktop, so Skrog builds it from source,
+  reproducibly ([docs/models.md](docs/models.md))
 - **Always-on supervisor**: starts at logon and survives engine crashes. A `wsl --shutdown`
   sticks: the engine stays down until the next `docker` command wakes it, instead of Skrog
   booting WSL straight back up; `skrog start/stop/restart/status --json`. Settings apply live — the
@@ -457,6 +462,7 @@ page is reachable from here.
 **Advanced**
 [GPU: graphics and video on any GPU, CUDA, experimental AMD](docs/gpu.md) ·
 [GUI apps and sound (WSLg)](docs/gui.md) ·
+[Local AI models (docker model)](docs/models.md) ·
 [Kubernetes](docs/kubernetes.md) ·
 [Lifecycle hooks](docs/hooks.md) ·
 [JSON output contract](docs/cli-json.md) ·

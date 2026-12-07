@@ -32,8 +32,15 @@
     "When upstream ships an arm64 build, both point at Docker again and",
     "third_party/docker-cli/ is deleted.",
     "",
-    "Licenses: docker/cli, docker/compose, docker/buildx are Apache-2.0;",
-    "docker-credential-helpers is MIT. Stage() lays each LICENSE beside the",
+    "docker-model (#584), the `docker model` plugin for Docker Model Runner, is",
+    "built here for BOTH architectures: upstream publishes no Windows build at",
+    "all (docker/model-runner releases carry no assets; Windows binaries ship",
+    "only inside Docker Desktop). Its URLs point at a dockermodel- release of",
+    "this repository; see third_party/docker-model/. Until that release is cut",
+    "its entries are placeholders and cli install skips it.",
+    "",
+    "Licenses: docker/cli, docker/compose, docker/buildx and docker/model-runner",
+    "are Apache-2.0; docker-credential-helpers is MIT. Stage() lays each LICENSE beside the",
     "binaries (embedded from internal/dockercli/licenses)."
   ],
   "components": [
@@ -90,6 +97,18 @@
           "url": "https://github.com/docker/buildx/releases/download/v0.37.1/buildx-v0.37.1.windows-arm64.exe",
           "sha256": "bdf356a5f2c8f3efd8a357b1f044860216e15e654a9a7105ca4e5dd5b5697ee4"
         }
+      }
+    },
+    {
+      "name": "model",
+      "version": "1.2.10",
+      "role": "plugin",
+      "target": "docker-model.exe",
+      "license": "Apache-2.0",
+      "licenseURL": "https://raw.githubusercontent.com/docker/model-runner/main/LICENSE",
+      "arch": {
+        "amd64": { "url": "", "sha256": "" },
+        "arm64": { "url": "", "sha256": "" }
       }
     },
     {

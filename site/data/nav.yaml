@@ -18,7 +18,7 @@ sections:
   - section: Fleet and CI
     pages: [ci-runners, auto-logon-runner, declarative-install, profiles, remote-engine, local-ci, monitoring]
   - section: Advanced
-    pages: [gpu, gui, kubernetes, hooks, cli-json, reference]
+    pages: [gpu, gui, models, kubernetes, hooks, cli-json, reference]
   - section: Contributing
     pages: [bumping-upstream]
 
@@ -35,3 +35,4 @@ short:
   targets: Per-workspace engines
   memory: skrog top
   tutorial-gui-apps: GUI apps in containers
+  models: Local AI models
