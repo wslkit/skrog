@@ -198,7 +198,7 @@ func cacheStatus(ctx context.Context, r prune.DockerRunner, opts provision.Optio
 		fmt.Fprintln(os.Stderr, "skrog: no engine installed")
 		return exitNotFound
 	}
-	st, err := regcache.Probe(ctx, r, currentMirrors(ctx, m))
+	st, err := probeCache(ctx, r, opts, m)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
@@ -218,7 +218,33 @@ func cacheStatus(ctx context.Context, r prune.DockerRunner, opts provision.Optio
 		fmt.Println("\nwarning: the engine is NOT using it — daemon.json has no matching")
 		fmt.Println("registry-mirrors entry. `skrog cache enable` rewires it.")
 	}
+	// The other one (#576): running and wired, and dockerd still cannot reach
+	// it. Pulls do not fail -- dockerd falls back to the upstream -- so this
+	// is the only place the bypass shows.
+	if st.ReachChecked && !st.Reachable {
+		fmt.Printf("\nwarning: the engine cannot reach the mirror (%s).\n", st.ReachError)
+		fmt.Println("Pulls still work, but go straight to the upstream: no caching, and the")
+		fmt.Println("rate limit applies again. Try `skrog restart`; if it persists, see")
+		fmt.Println("`docker logs skrog-cache` and `skrog logs --source dockerd`.")
+	}
 	return exitOK
+}
+
+// probeCache is regcache.Probe plus the reachability check (#576), asked from
+// the engine distro because that is where dockerd asks. Only for a running
+// cache: a stopped one is already reported as stopped, and asking it would
+// only time out.
+func probeCache(ctx context.Context, r prune.DockerRunner, opts provision.Options, m *engineconfig.Manager) (regcache.Status, error) {
+	st, err := regcache.Probe(ctx, r, currentMirrors(ctx, m))
+	if err != nil || !st.Running {
+		return st, err
+	}
+	p := &provision.Provisioner{Logger: cliLogger(true)}
+	opts.Distro = m.Distro
+	if ok, why, err := p.MirrorReachable(ctx, opts, st.MirrorURL); err == nil {
+		st.ReachChecked, st.Reachable, st.ReachError = true, ok, why
+	}
+	return st, nil
 }
 
 func runningWord(b bool) string {

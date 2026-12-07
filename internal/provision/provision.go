@@ -16,6 +16,7 @@ import (
 	"github.com/wslkit/skrog/internal/engineconfig"
 	"github.com/wslkit/skrog/internal/gpu"
 	"github.com/wslkit/skrog/internal/gui"
+	"github.com/wslkit/skrog/internal/regcache"
 	"github.com/wslkit/skrog/internal/release"
 	"github.com/wslkit/skrog/internal/rootfsverify"
 	"github.com/wslkit/skrog/internal/winpath"
@@ -583,6 +584,19 @@ func (p *Provisioner) ConfigureGUI(ctx context.Context, opts Options, enabled bo
 	}
 	_, err := p.wsl().Exec(ctx, opts.Distro, "root", "rm", "-f", gui.SpecPath)
 	return err
+}
+
+// MirrorReachable asks a registry mirror's /v2/ from inside the engine distro,
+// where dockerd asks it (#576). The error is a failure to ask at all, distinct
+// from asking and getting no answer, which is (false, why, nil).
+func (p *Provisioner) MirrorReachable(ctx context.Context, opts Options, mirrorURL string) (bool, string, error) {
+	opts = opts.withDefaults()
+	out, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c", regcache.ReachScript(mirrorURL))
+	if err != nil {
+		return false, "", err
+	}
+	ok, why := regcache.ParseReach(out)
+	return ok, why, nil
 }
 
 // GUISpecInstalled reports whether the WSLg CDI spec is present in the distro.

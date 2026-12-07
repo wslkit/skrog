@@ -212,3 +212,36 @@ func TestUpstreamHost(t *testing.T) {
 		}
 	}
 }
+
+// The probe asks what dockerd asks first, and does it bounded and without a
+// proxy in the way (#576).
+func TestReachScript(t *testing.T) {
+	s := ReachScript("http://127.0.0.1:5555/")
+	for _, want := range []string{"'http://127.0.0.1:5555/v2/'", "-Y off", "-T 3", "timeout 4 wget", reachOK} {
+		if !strings.Contains(s, want) {
+			t.Errorf("ReachScript missing %q:\n%s", want, s)
+		}
+	}
+	// A quote in the URL must not break out of the shell word.
+	if strings.Contains(ReachScript("http://x'; rm -rf /; '"), "'; rm") {
+		t.Error("a quote in the mirror URL reaches the shell")
+	}
+}
+
+func TestParseReach(t *testing.T) {
+	for _, tc := range []struct {
+		out     string
+		ok      bool
+		wantWhy string
+	}{
+		{reachOK + "\n", true, ""},
+		{"wget: download timed out\n", false, "download timed out"},
+		{"wget: can't connect to remote host (127.0.0.1): Connection refused", false, "Connection refused"},
+		{"", false, "no answer"},
+	} {
+		ok, why := ParseReach(tc.out)
+		if ok != tc.ok || !strings.Contains(why, tc.wantWhy) {
+			t.Errorf("ParseReach(%q) = %v, %q; want %v, ~%q", tc.out, ok, why, tc.ok, tc.wantWhy)
+		}
+	}
+}

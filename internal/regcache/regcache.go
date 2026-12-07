@@ -210,6 +210,58 @@ type Status struct {
 	Wired bool `json:"wired"`
 	// DataBytes is the size of the cache volume; 0 when it could not be read.
 	DataBytes uint64 `json:"dataBytes"`
+	// Reachable is true when the mirror answered from inside the engine
+	// distro, where dockerd asks it (#576). Running and wired can both be true
+	// while it is not: dockerd then logs "trying next host", pulls straight
+	// from the upstream, and nothing else says so. Only meaningful when
+	// ReachChecked is true.
+	Reachable bool `json:"reachable"`
+	// ReachChecked is true when the mirror was actually asked. It is not on a
+	// stopped cache, or when the engine distro could not be reached.
+	ReachChecked bool `json:"reachChecked"`
+	// ReachError is why the mirror did not answer, as the probe saw it.
+	ReachError string `json:"reachError,omitempty"`
+}
+
+// ReachTimeoutSeconds bounds the reachability probe. dockerd waits far longer
+// before it falls back, so a mirror slower than this is already a problem.
+const ReachTimeoutSeconds = 3
+
+// reachOK is what ReachScript prints when the mirror answered.
+const reachOK = "skrog-mirror-ok"
+
+// ReachScript is the shell (busybox, in the engine distro) that asks the
+// mirror the question dockerd asks first: GET /v2/. It runs where dockerd
+// runs, not on Windows, because what failed in #576 was the distro's own route
+// to the container, and a Windows-side probe would have answered yes.
+//
+// -Y off because dockerd does not send loopback mirror traffic through a
+// proxy either, and an HTTP_PROXY in the probe's environment would test the
+// proxy. Any HTTP answer counts as reachable: an error status means the
+// registry is there and saying something, a different problem from silence.
+//
+// busybox's -T bounds reads only; a connect whose SYN is dropped -- the #576
+// symptom -- waits out the kernel's retries, minutes. timeout(1) is the hard
+// bound, a second past -T so a read timeout still reports as itself.
+func ReachScript(mirrorURL string) string {
+	u := strings.ReplaceAll(strings.TrimRight(mirrorURL, "/")+"/v2/", "'", "")
+	return "out=$(timeout " + strconv.Itoa(ReachTimeoutSeconds+1) +
+		" wget -q -Y off -T " + strconv.Itoa(ReachTimeoutSeconds) +
+		" -O /dev/null '" + u + "' 2>&1); rc=$?; " +
+		`if [ $rc -eq 0 ] || printf '%s' "$out" | grep -q 'server returned error'; ` +
+		"then echo " + reachOK + `; else printf '%s\n' "$out"; fi`
+}
+
+// ParseReach reads ReachScript's output: reachable, or why not.
+func ParseReach(out string) (bool, string) {
+	out = strings.TrimSpace(out)
+	if strings.Contains(out, reachOK) {
+		return true, ""
+	}
+	if out == "" {
+		return false, "no answer within " + strconv.Itoa(ReachTimeoutSeconds+1) + "s"
+	}
+	return false, strings.TrimPrefix(out, "wget: ")
 }
 
 // Probe reads the cache's current state.

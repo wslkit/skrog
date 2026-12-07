@@ -56,10 +56,28 @@ mirror     http://127.0.0.1:5000
 data       1.4 GiB
 ```
 
-`--json` gives the same as an object. The field worth watching is `wired`: a
-cache that is running while `daemon.json` points nowhere looks healthy and does
-nothing, so `status` says so in as many words and `skrog cache enable` rewires
-it.
+`--json` gives the same as an object. Two fields are worth watching, because
+in each case the cache looks healthy and does nothing:
+
+- `wired`: a cache that is running while `daemon.json` points nowhere. `status`
+  warns, and `skrog cache enable` rewires it.
+- `reachable`: the engine can't reach a cache that is running and wired. Pulls
+  don't fail in this case, because dockerd falls back to the upstream (it logs
+  `trying next host`), so the cache is bypassed and nothing else says so.
+  `status` asks the mirror's `/v2/` from inside the engine distro, where dockerd
+  asks it, and warns with the reason:
+
+  ```
+  warning: the engine cannot reach the mirror (download timed out).
+  ```
+
+  `reachChecked` is false when the question couldn't be asked, for example on a
+  stopped cache. `reachError` holds the reason. Try `skrog restart` first; if it
+  persists, `docker logs skrog-cache` and `skrog logs --source dockerd` show
+  which side is failing.
+
+`skrog doctor` runs the same checks when the engine is running and the cache is
+enabled. It reports them as warnings, not failures, because pulls still work.
 
 ## Caching something other than Docker Hub
 
