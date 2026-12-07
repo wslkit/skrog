@@ -140,6 +140,31 @@ X11 app can read the keystrokes and windows of every other X11 app on the
 machine, which is why `skrog.dev/gui=all` never includes it. More in
 [Why X11 is separate](gui.md#why-x11-is-separate).
 
+## Render on the GPU
+
+The calculator rendered in software, which is fine for a calculator. For
+anything that draws more, such as 3D viewers, CAD, games and map apps, add the
+GPU. Any GPU vendor works:
+
+```powershell
+skrog enable-gpu                 # on a machine without an NVIDIA GPU: skrog enable-gpu --vendor dxg
+docker run --rm --device skrog.dev/gpu=all --device skrog.dev/gui=all ubuntu:24.04 sh -c "apt-get update -qq && apt-get install -y -qq mesa-utils >/dev/null && es2gears_wayland"
+```
+
+Spinning gears open in a window, drawn by your GPU. Close the window or press
+`Ctrl+C` to stop them. To see which GPU did the drawing, ask Mesa:
+
+```powershell
+docker run --rm --device skrog.dev/gpu=all ubuntu:24.04 sh -c "apt-get update -qq && apt-get install -y -qq mesa-utils >/dev/null && eglinfo -B -p surfaceless | grep -m1 'OpenGL core profile renderer'"
+```
+
+`D3D12 (...)` with your GPU's name means the GPU; `llvmpipe` means software.
+
+Two things differ from the calculator: the image is **Ubuntu**, not Alpine,
+because Alpine's Mesa has no D3D12 driver, and the extra device is
+`skrog.dev/gpu=all`. In compose, list both under `devices:`. The details are
+in [Graphics and video on any GPU](gpu.md#graphics-and-video-on-any-gpu).
+
 ## If something doesn't work
 
 | What you see | What to do |
@@ -150,6 +175,9 @@ machine, which is why `skrog.dev/gui=all` never includes it. More in
 | No sound, and `cannot find card '0'` | The app uses ALSA, not PulseAudio. Install the ALSA PulseAudio plugin in the image: see [Apps that use ALSA](gui.md#apps-that-use-alsa). |
 | `Couldn't open libGLESv2.so.2` | Add the Mesa packages from step 2 to the image (`libgl1 libegl1 libgles2` on Debian or Ubuntu). |
 | Windows worked earlier, now a running container lost its display | WSLg restarted, for example after `wsl --shutdown`. Restart the container. |
+| `unresolvable CDI devices skrog.dev/gpu=all` | GPU access is off. Run `skrog enable-gpu` (or `skrog enable-gpu --vendor dxg` without an NVIDIA GPU). |
+| The renderer says `llvmpipe`, not `D3D12` | The container lacks `--device skrog.dev/gpu=all`, or the image's Mesa is older than 25. |
+| `failed to create dri2 screen` | A musl (Alpine) image with `skrog.dev/gpu`. Use a glibc image, or drop the GPU device. |
 
 ## Turn it off
 
@@ -163,8 +191,6 @@ running keep their window until they stop.
 ## Next
 
 - [GUI apps and sound (WSLg)](gui.md): devices, isolation and known limits.
-- [GPU access](gpu.md): CUDA in containers. Hardware-accelerated rendering for
-  GUI apps on any GPU is tracked in
-  [#583](https://github.com/wslkit/skrog/issues/583).
+- [GPU access](gpu.md): hardware rendering and video on any GPU, and CUDA.
 - [Dev Containers](devcontainers.md): run your editor's dev container with
   `skrog.dev/gui=all` and debug GUI apps inside it.

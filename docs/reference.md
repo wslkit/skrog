@@ -396,11 +396,17 @@ flags:
 install the NVIDIA CDI spec so containers can use the GPU
 
 ```
-usage: skrog enable-gpu [--off]
+usage: skrog enable-gpu [--vendor nvidia|amd|dxg] [--off]
 
-Enables NVIDIA GPU access for containers, then a container reaches the GPU with:
+Enables GPU access for containers. Two devices come out of it:
+
+  nvidia.com/gpu=all   compute: CUDA, Ollama, vLLM, PyTorch
+  skrog.dev/gpu=all    graphics and video on ANY GPU, through WSL's D3D12
+                       driver: hardware OpenGL for GUI apps instead of
+                       software rendering, and VA-API video (experimental)
 
   docker run --rm --device nvidia.com/gpu=all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+  docker run --rm --device skrog.dev/gpu=all --device skrog.dev/gui=all <glibc image> es2gears_wayland
 
 WSL2 already projects the Windows NVIDIA driver into the engine distro
 (/usr/lib/wsl/lib, /dev/dxg); this installs a Container Device Interface (CDI)
@@ -411,7 +417,18 @@ distro, and it works with the musl-based engine because the spec is hookless
 The setting persists: the spec is re-installed on every engine start, so a
 reinstall keeps GPU access. --off removes it.
 
-Requires an NVIDIA GPU with a WSL-capable driver. Intel GPUs are not wired up.
+Requires an NVIDIA GPU with a WSL-capable driver for nvidia.com/gpu.
+
+  --vendor dxg   for machines with no NVIDIA GPU: Intel, AMD without ROCm,
+                 Qualcomm. Installs only skrog.dev/gpu.
+
+skrog.dev/gpu sets GALLIUM_DRIVER=d3d12, which is what makes Mesa use the GPU
+instead of llvmpipe. It needs a glibc image with Mesa 25 or newer (Ubuntu
+24.04, Debian 13, Fedora 42). It is a device of its own because musl images
+(Alpine) have no d3d12 driver and break with that variable set. On a machine
+with two GPUs, pick one per container with
+-e MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA (or Intel, ...). OpenCL is not
+available this way.
 
   --vendor amd   EXPERIMENTAL (#185), and never run against real hardware.
 
@@ -439,7 +456,7 @@ flags:
   -state-dir string
     	override Skrog's state directory
   -vendor string
-    	GPU vendor: nvidia (default) or amd (EXPERIMENTAL, untested on hardware)
+    	GPU vendor: nvidia (default), amd (EXPERIMENTAL, untested on hardware), or dxg (any GPU, graphics and video only)
 ```
 
 ## enable-gui

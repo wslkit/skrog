@@ -465,13 +465,15 @@ func (p *Provisioner) applyEngineDefaults(ctx context.Context, opts Options) {
 
 // applyCDISpecs writes or removes the CDI specs Skrog owns in the distro: the
 // GPU vendor spec (#83), so `--device nvidia.com/gpu=all` gets the WSL GPU
-// mounts, and the WSLg spec (#582), so `--device skrog.dev/gui=all` gets the
-// display and audio sockets. Best-effort, like applyNetwork: a spec-write
-// failure logs but never blocks the engine from coming up.
+// mounts; the vendor-neutral D3D12 spec (#583), so `--device skrog.dev/gpu=all`
+// gets hardware OpenGL and video on any GPU; and the WSLg spec (#582), so
+// `--device skrog.dev/gui=all` gets the display and audio sockets.
+// Best-effort, like applyNetwork: a spec-write failure logs but never blocks
+// the engine from coming up.
 func (p *Provisioner) applyCDISpecs(ctx context.Context, opts Options) {
 	v := opts.gpuVendor()
 	if opts.GPUEnabled {
-		if err := p.writeDistroFile(ctx, opts, v.SpecPath(), v.Spec()); err != nil {
+		if err := p.writeGPUSpecs(ctx, opts); err != nil {
 			p.logger().Warn("could not install the GPU CDI spec", "error", err, "vendor", v)
 		} else {
 			p.logger().Info("GPU CDI spec installed", "path", v.SpecPath(), "vendor", v)
@@ -492,19 +494,48 @@ func (p *Provisioner) applyCDISpecs(ctx context.Context, opts Options) {
 	// is ~165 ms on a warm distro, and this runs on EVERY engine start — so a
 	// loop was spending a third of a second per start on `rm -f` for files
 	// that, on the overwhelming majority of machines, have never existed.
-	stale := make([]string, 0, len(gpu.Vendors())+1)
-	for _, other := range gpu.Vendors() {
-		if opts.GPUEnabled && other == v {
-			continue
-		}
-		stale = append(stale, other.SpecPath())
-	}
+	stale := staleGPUSpecs(opts)
 	if !opts.GUIEnabled {
 		stale = append(stale, gui.SpecPath)
 	}
 	if len(stale) > 0 {
 		p.wsl().Exec(ctx, opts.Distro, "root", append([]string{"rm", "-f"}, stale...)...)
 	}
+}
+
+// staleGPUSpecs lists the GPU spec files that should not be in the distro:
+// every vendor spec but the configured one, and the D3D12 spec too when GPU
+// access is off. Every vendor gets the D3D12 spec, so it is never stale while
+// GPU access is on.
+func staleGPUSpecs(opts Options) []string {
+	v := opts.gpuVendor()
+	var stale []string
+	for _, other := range gpu.Vendors() {
+		if !other.HasComputeSpec() {
+			continue // the D3D12 spec, decided below
+		}
+		if opts.GPUEnabled && other == v {
+			continue
+		}
+		stale = append(stale, other.SpecPath())
+	}
+	if !opts.GPUEnabled {
+		stale = append(stale, gpu.D3D12SpecPath)
+	}
+	return stale
+}
+
+// writeGPUSpecs writes the configured vendor's spec, when it has one, and the
+// vendor-neutral D3D12 spec every vendor gets (#583).
+func (p *Provisioner) writeGPUSpecs(ctx context.Context, opts Options) error {
+	v := opts.gpuVendor()
+	if v.HasComputeSpec() {
+		if err := p.writeDistroFile(ctx, opts, v.SpecPath(), v.Spec()); err != nil {
+			return err
+		}
+	}
+	return p.writeDistroFileThen(ctx, opts, gpu.D3D12SpecPath, gpu.D3D12Spec(),
+		gpu.D3D12WriteFixup(gpu.D3D12SpecPath))
 }
 
 // gpuVendor resolves the configured vendor, defaulting rather than failing: a
@@ -518,8 +549,8 @@ func (o Options) gpuVendor() gpu.Vendor {
 }
 
 // GPUAvailable reports whether the engine distro can see the GPU: WSL's driver
-// projection (/dev/dxg and libcuda) must be present, which it is only on an
-// NVIDIA machine with a WSL-capable driver. Host-side and cheap; boots nothing.
+// projection (/dev/dxg and the vendor's probe library) must be present.
+// Host-side and cheap; boots nothing.
 func (p *Provisioner) GPUAvailable(ctx context.Context, opts Options) bool {
 	opts = opts.withDefaults()
 	out, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c",
@@ -527,27 +558,37 @@ func (p *Provisioner) GPUAvailable(ctx context.Context, opts Options) bool {
 	return err == nil && strings.Contains(out, "ok")
 }
 
-// ConfigureGPU writes (enabled) or removes (disabled) the CDI spec in the distro
-// immediately. dockerd reads CDI specs dynamically, so no restart is strictly
-// required, but callers typically restart to be certain the change is live.
+// D3D12Available reports whether the Windows driver projects libd3d12.so, which
+// the vendor-neutral device needs for hardware rendering (#583). Without it
+// skrog.dev/gpu still starts containers, and Mesa falls back to software.
+func (p *Provisioner) D3D12Available(ctx context.Context, opts Options) bool {
+	opts = opts.withDefaults()
+	out, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c",
+		"[ -e "+gpu.D3D12Lib+" ] && echo ok")
+	return err == nil && strings.Contains(out, "ok")
+}
+
+// ConfigureGPU writes (enabled) or removes (disabled) the CDI specs in the
+// distro immediately, removing any other vendor's spec as it goes. dockerd
+// reads CDI specs dynamically, so no restart is needed.
 func (p *Provisioner) ConfigureGPU(ctx context.Context, opts Options, enabled bool) error {
 	opts = opts.withDefaults()
 	opts.GPUEnabled = enabled
 	if enabled {
-		return p.writeDistroFile(ctx, opts, opts.gpuVendor().SpecPath(), opts.gpuVendor().Spec())
+		if err := p.writeGPUSpecs(ctx, opts); err != nil {
+			return err
+		}
 	}
-	var err error
-	for _, v := range gpu.Vendors() {
-		_, err = p.wsl().Exec(ctx, opts.Distro, "root", "rm", "-f", v.SpecPath())
-	}
+	_, err := p.wsl().Exec(ctx, opts.Distro, "root", append([]string{"rm", "-f"}, staleGPUSpecs(opts)...)...)
 	return err
 }
 
-// GPUSpecInstalled reports whether the CDI spec is present in the distro.
+// GPUSpecInstalled reports whether the CDI specs are present in the distro: the
+// vendor's own, when it has one, and the D3D12 spec.
 func (p *Provisioner) GPUSpecInstalled(ctx context.Context, opts Options) bool {
 	opts = opts.withDefaults()
 	out, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c",
-		"[ -f "+opts.gpuVendor().SpecPath()+" ] && echo yes")
+		"[ -f "+opts.gpuVendor().SpecPath()+" ] && [ -f "+gpu.D3D12SpecPath+" ] && echo yes")
 	return err == nil && strings.Contains(out, "yes")
 }
 
@@ -612,6 +653,12 @@ func (p *Provisioner) GUISpecInstalled(ctx context.Context, opts Options) bool {
 // passed as a shell argument — a full CA bundle is hundreds of KB, well past the
 // command-line length limit.
 func (p *Provisioner) writeDistroFile(ctx context.Context, opts Options, path string, content []byte) error {
+	return p.writeDistroFileThen(ctx, opts, path, content, "")
+}
+
+// writeDistroFileThen is writeDistroFile followed by a shell command, then, run
+// in the same exec once the copy succeeded, so a fixup costs no extra round trip.
+func (p *Provisioner) writeDistroFileThen(ctx context.Context, opts Options, path string, content []byte, then string) error {
 	tmp, err := os.CreateTemp(opts.StateDir, ".distrowrite-*")
 	if err != nil {
 		return err
@@ -631,6 +678,9 @@ func (p *Provisioner) writeDistroFile(ctx context.Context, opts Options, path st
 		return err
 	}
 	cmd := "mkdir -p \"$(dirname " + path + ")\" && cp '" + mnt + "' " + path
+	if then != "" {
+		cmd += " && " + then
+	}
 	_, err = p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c", cmd)
 	return err
 }

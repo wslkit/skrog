@@ -86,14 +86,24 @@ container user too.
 
 ## Graphics acceleration
 
-Without a GPU device, apps render in software through Mesa's `llvmpipe`, which
+**Add `--device skrog.dev/gpu=all` and apps render on the GPU**, whatever its
+vendor (Intel, AMD, NVIDIA, Qualcomm), through WSL's D3D12 driver:
+
+```
+skrog enable-gpu                 # or, without an NVIDIA GPU: skrog enable-gpu --vendor dxg
+docker run --rm --device skrog.dev/gpu=all --device skrog.dev/gui=all ubuntu:24.04 sh -c "apt-get update -qq && apt-get install -y -qq mesa-utils >/dev/null && es2gears_wayland"
+```
+
+It needs a glibc image with Mesa 25 or newer (Ubuntu 24.04, Debian 13,
+Fedora 42); not Alpine. The details, the two-GPU adapter choice and the video
+(VA-API) results are in [Graphics and video on any
+GPU](gpu.md#graphics-and-video-on-any-gpu).
+
+Without that device, apps render in software through Mesa's `llvmpipe`, which
 is fine for ordinary apps. GTK 4 needs Mesa's GL libraries even then; without
 them it aborts with `Couldn't open libGLESv2.so.2`. On Alpine they come from
 `mesa-gles mesa-egl mesa-dri-gallium`, and on Debian or Ubuntu from
 `libgl1 libegl1 libgles2`.
-
-Hardware acceleration through WSL's D3D12 driver on any GPU vendor is tracked
-in [#583](https://github.com/wslkit/skrog/issues/583).
 
 ## Apps that use ALSA
 

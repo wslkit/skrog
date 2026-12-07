@@ -1,17 +1,29 @@
 package doctor
 
-// checkGPU reports on NVIDIA GPU passthrough (#83). The states worth
+import (
+	"github.com/wslkit/skrog/internal/gpu"
+)
+
+// checkGPU reports on GPU passthrough (#83, #583). The states worth
 // distinguishing: not set up at all, set up and working, and the two ways it
-// silently breaks — enabled but the spec is gone (a reinstall the engine has not
+// silently breaks — enabled but a spec is gone (a reinstall the engine has not
 // re-applied yet), or enabled but the GPU is no longer visible (a driver/WSL
 // regression). When the engine is down, doctor reports the config intent but
 // cannot verify the distro (probing would boot it, which doctor must not do).
+//
+// When it works, the result names the devices containers can ask for, and says
+// so when the D3D12 library is missing: skrog.dev/gpu then still starts
+// containers, but they render in software.
 func checkGPU() Check {
-	c := Check{Name: "gpu", Title: "NVIDIA GPU passthrough"}
+	c := Check{Name: "gpu", Title: "GPU passthrough"}
 	c.Run = func(f Facts) Result {
 		g := f.GPU
 		if !g.EngineInstalled {
 			return result(c, Skip, "no engine installed")
+		}
+		v, err := gpu.ParseVendor(g.Vendor)
+		if err != nil {
+			v = gpu.DefaultVendor
 		}
 
 		if !g.ConfigEnabled {
@@ -33,16 +45,26 @@ func checkGPU() Check {
 		}
 		switch {
 		case g.Visible && g.SpecInstalled:
-			return result(c, OK, "GPU passthrough enabled and the CDI spec is installed")
+			r := result(c, OK, "GPU passthrough enabled and the CDI specs are installed")
+			if v.HasComputeSpec() {
+				r.Detail = append(r.Detail, "  compute:            --device "+v.Kind()+"=all")
+			}
+			r.Detail = append(r.Detail, "  graphics and video: --device "+gpu.D3D12Ref)
+			if !g.D3D12 {
+				r.Detail = append(r.Detail,
+					"  "+gpu.D3D12Lib+" is not projected, so "+gpu.D3D12Kind+" renders in software;",
+					"  a newer Windows GPU driver adds it")
+			}
+			return r
 		case !g.Visible:
 			r := result(c, Warn, "GPU passthrough is on but no GPU is visible in the distro")
-			r.Detail = []string{"  the NVIDIA driver or WSL may have changed"}
-			r.Remedy = "check the Windows NVIDIA driver and run `wsl --update`; " +
+			r.Detail = []string{"  the Windows GPU driver or WSL may have changed"}
+			r.Remedy = "check the Windows GPU driver and run `wsl --update`; " +
 				"`skrog enable-gpu --off` if this machine no longer has the GPU."
 			return r
 		default: // visible but spec missing
-			r := result(c, Warn, "GPU passthrough is on but the CDI spec is missing from the engine")
-			r.Remedy = "run `skrog restart` (re-installs the spec), or `skrog enable-gpu` again."
+			r := result(c, Warn, "GPU passthrough is on but a CDI spec is missing from the engine")
+			r.Remedy = "run `skrog restart` (re-installs the specs), or `skrog enable-gpu` again."
 			return r
 		}
 	}

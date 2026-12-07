@@ -190,10 +190,14 @@ type GPUStatus struct {
 	// Probed is true when the running engine was queried for the two below;
 	// false means the engine was down, so they are not authoritative.
 	Probed bool `json:"probed"`
-	// Visible is true when /dev/dxg and the WSL CUDA library are present.
+	// Visible is true when /dev/dxg and the vendor's probe library are present.
 	Visible bool `json:"visible"`
-	// SpecInstalled is true when the CDI spec is present in the distro.
+	// SpecInstalled is true when the CDI specs are present in the distro.
 	SpecInstalled bool `json:"specInstalled"`
+	// D3D12 is true when the Windows driver projects libd3d12.so, which
+	// skrog.dev/gpu needs to render on the GPU (#583). Probed only when GPU
+	// access is on.
+	D3D12 bool `json:"d3d12"`
 }
 
 // CLIStatus describes the bundled docker CLI (#66): whether it is installed,
@@ -377,6 +381,9 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		f.GPU.Probed = true
 		f.GPU.Visible = p.GPUAvailable(ctx, pOpts)
 		f.GPU.SpecInstalled = p.GPUSpecInstalled(ctx, pOpts)
+		if f.GPU.ConfigEnabled {
+			f.GPU.D3D12 = p.D3D12Available(ctx, pOpts)
+		}
 		// Same gate (#82): the socket probe execs in the distro. Only when GUI
 		// is on, so an install that never asked for it pays no round trip.
 		if f.GUI.ConfigEnabled {
