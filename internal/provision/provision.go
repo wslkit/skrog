@@ -676,6 +676,9 @@ func (p *Provisioner) ReapplyRunning(ctx context.Context, opts Options) error {
 	p.ensureAgentSecret(ctx, opts)
 	p.startAgent(ctx, opts)
 	p.shareEngineSocket(ctx, opts)
+	// Kernel routing state, like the emulation handlers below: WSL owns the
+	// rules around it and can rebuild them, so re-assert it here too (#592).
+	p.applyLoopbackReplies(ctx, opts)
 	// Only the emulation result is returned, and that is deliberate rather than
 	// lazy. The agent and the socket share degrade visibly and recoverably -- a
 	// slower transport, a share another distro can redo. A binfmt_misc handler
@@ -715,6 +718,7 @@ func (p *Provisioner) StartEngine(ctx context.Context, opts Options) error {
 	// dockerd command, so proxy env and trusted CAs are in place for the very
 	// first registry pull (#62).
 	p.applyNetwork(ctx, opts)
+	p.applyLoopbackReplies(ctx, opts)
 
 	// GPU and GUI CDI specs, likewise applied before launch so the engine picks
 	// them up on startup and a rootfs re-import keeps them (#83, #582).
