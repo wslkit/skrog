@@ -58,8 +58,8 @@
           "zipEntry": "docker/docker.exe"
         },
         "arm64": {
-          "url": "",
-          "sha256": ""
+          "url": "https://github.com/wslkit/skrog/releases/download/dockercli-v29.10.2/docker-29.10.2-windows-arm64.exe",
+          "sha256": "333a7fb92ed888a5c11ab56b940d9892b376afe7e5c5dc06d96a8e3af2985259"
         }
       }
     },
