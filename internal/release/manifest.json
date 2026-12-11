@@ -43,11 +43,11 @@
       "rootfs": {
         "amd64": {
           "url": "https://github.com/wslkit/skrog/releases/download/rootfs-v29.10.2-1/skrog-rootfs-29.10.2-1-amd64.tar.gz",
-          "sha256": ""
+          "sha256": "a40446405603cc58b0965b395bfaaa98ed9d47af18c25760ce5b4d289f1db5c8"
         },
         "arm64": {
           "url": "https://github.com/wslkit/skrog/releases/download/rootfs-v29.10.2-1/skrog-rootfs-29.10.2-1-arm64.tar.gz",
-          "sha256": ""
+          "sha256": "2dc0e7dc24b4e556001379e91941f12885a7f21377d7801c86faebeb643c0ba8"
         }
       },
       "components": {
