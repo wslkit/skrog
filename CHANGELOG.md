@@ -12,6 +12,40 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Security
+
+- **The default engine is 29.10.2** (#602), built with Go 1.27.5. It vendors BuildKit
+  0.35.2 into dockerd, which fixes nine BuildKit CVEs: writes outside the state directory
+  during local source transfers (CVE-2026-147367, CVE-2026-147368), daemon crashes from
+  malformed input (CVE-2026-147362, CVE-2026-147363, CVE-2026-147364, CVE-2026-147369),
+  build cache poisoning through ambiguous or inconsistent Git references (CVE-2026-147365,
+  CVE-2026-147366), and unsigned content appended to signed Git tags (CVE-2026-148832). It
+  also takes `golang.org/x/net` 0.64.0 (CVE-2026-97044, CVE-2026-97047), `x/crypto`
+  0.60.0 and gRPC 1.85.1. Existing installs move with `skrog engine upgrade`; 29.10.1
+  stays in the manifest, so `skrog engine rollback` returns to it.
+- **The standalone `buildkitd` in the rootfs is 0.35.2**, from 0.33.1. The same CVEs affect
+  every BuildKit up to 0.35.1 and there is no 0.33.x fix. Nothing starts it by default,
+  but it ships.
+- **The bundled docker CLI is 29.10.2**, from 29.10.1, built with Go 1.27.5. It fixes
+  Windows junction handling in scoped path resolution (CVE-2026-115540, `moby/sys/symlink`
+  0.3.1) and takes `golang.org/x/net` 0.64.0. Its TLS connections now use hybrid
+  post-quantum key exchange by default. amd64 is Docker's own zip, checksum verified
+  against Docker's published `.sha256`; arm64 is built here (`dockercli-v29.10.2`).
+
+### Changed
+
+- **containerd is 2.3.8**, from 2.3.7, a patch release with no CVEs: image pushes no
+  longer hang when registry authorization fails, and pulls no longer try registry hosts
+  configured without pull capability. Skrog stays on the 2.3 line, as decided in #573,
+  even though moby's own build moved to 2.4. runc stays at 1.5.3.
+
+### Fixed
+
+- **docker CLI 29.10.2 brings upstream fixes**: a failed connection upgrade now shows the
+  daemon's error message instead of a generic one, and canceling a streaming request
+  (such as `docker logs -f` or `docker events`) no longer prints spurious connection
+  errors (docker/cli#7600).
+
 ## [0.13.0] — 2026-12-07
 
 The default engine moves to 29.10.1 for two upstream security fixes, and the
