@@ -46,20 +46,20 @@
   "components": [
     {
       "name": "docker",
-      "version": "29.10.1",
+      "version": "29.10.2",
       "role": "cli",
       "target": "docker.exe",
       "license": "Apache-2.0",
       "licenseURL": "https://raw.githubusercontent.com/docker/cli/master/LICENSE",
       "arch": {
         "amd64": {
-          "url": "https://download.docker.com/win/static/stable/x86_64/docker-29.10.1.zip",
-          "sha256": "cda7ca0c5d7f7373ffbeec50d811de64c22efc43d2cbd10a2e4c95fdea3f4a09",
+          "url": "https://download.docker.com/win/static/stable/x86_64/docker-29.10.2.zip",
+          "sha256": "3438bfa948dbdc580c02d2f8679589a3ff18876192ee5ec999275b27a67b54bf",
           "zipEntry": "docker/docker.exe"
         },
         "arm64": {
-          "url": "https://github.com/wslkit/skrog/releases/download/dockercli-v29.10.1/docker-29.10.1-windows-arm64.exe",
-          "sha256": "e09f3eaadc9022bde17132b0b137cf1bc1c50a1967d86338a42139f05f4df90e"
+          "url": "",
+          "sha256": ""
         }
       }
     },
