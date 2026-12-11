@@ -12,6 +12,12 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+## [0.13.1] — 2026-12-11
+
+A security release. The default engine moves to 29.10.2, which fixes nine BuildKit CVEs
+and moves to Go 1.27.5, and the bundled docker CLI moves with it, picking up a fix for
+Windows junction handling (CVE-2026-115540). Nothing else changes.
+
 ### Security
 
 - **The default engine is 29.10.2** (#602), built with Go 1.27.5. It vendors BuildKit
@@ -1679,7 +1685,8 @@ Below are not ours, but you will hit them.
   both preserved. If you use the wslc backend with non-root containers, this
   is a reason to update WSL. The distro backend was never affected.
 
-[Unreleased]: https://github.com/wslkit/skrog/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/wslkit/skrog/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/wslkit/skrog/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/wslkit/skrog/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/wslkit/skrog/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/wslkit/skrog/compare/v0.10.0...v0.11.0
