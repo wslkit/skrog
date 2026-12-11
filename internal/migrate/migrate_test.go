@@ -180,6 +180,65 @@ func TestVolumeUnknownSizeNotCountedInTotal(t *testing.T) {
 	}
 }
 
+// Anonymous volumes belong to containers, which do not migrate: `skrog
+// migrate --help` has always said they are skipped, and they were not.
+func TestPlanSkipsAnonymousVolumes(t *testing.T) {
+	src := &fakeEngine{
+		volumes: []Volume{
+			{Name: "pgdata", Size: 200},
+			{Name: "819bf0700f92", Size: 300, Anonymous: true},
+			{Name: "a16143d99047", Size: 0, Anonymous: true},
+			{Name: "c154483e56e1", Size: -1, Anonymous: true}, // size unknown
+		},
+	}
+	tr := &fakeTransfer{}
+	p, err := newMigrator(src, tr).Plan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Volumes) != 1 || p.Volumes[0].Name != "pgdata" {
+		t.Errorf("Volumes = %+v, want just pgdata", p.Volumes)
+	}
+	if len(p.Anonymous) != 3 {
+		t.Errorf("Anonymous = %+v, want the three anonymous volumes", p.Anonymous)
+	}
+	if got := p.AnonymousBytes(); got != 300 {
+		t.Errorf("AnonymousBytes = %d, want 300 (unknown sizes not counted)", got)
+	}
+	if got := p.TotalBytes(); got != 200 {
+		t.Errorf("TotalBytes = %d, want 200: anonymous volumes do not move", got)
+	}
+
+	// With nothing named to move, the plan is empty.
+	onlyAnon := &fakeEngine{volumes: []Volume{{Name: "819bf0700f92", Anonymous: true}}}
+	p, err = newMigrator(onlyAnon, &fakeTransfer{}).Plan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Empty() || len(p.Anonymous) != 1 {
+		t.Errorf("plan = %+v, want empty with one anonymous volume", p)
+	}
+}
+
+// A scoped run reports only the anonymous volumes its filter selected.
+func TestOnlyFilterScopesAnonymousVolumes(t *testing.T) {
+	src := &fakeEngine{
+		volumes: []Volume{
+			{Name: "pgdata", Size: 200},
+			{Name: "819bf0700f92", Size: 300, Anonymous: true},
+		},
+	}
+	m := newMigrator(src, &fakeTransfer{})
+	m.Only = []string{"pgdata"}
+	p, err := m.Plan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Volumes) != 1 || len(p.Anonymous) != 0 {
+		t.Errorf("plan = %+v, want pgdata and no anonymous volumes", p)
+	}
+}
+
 func TestOnlyFilterScopesImagesAndVolumes(t *testing.T) {
 	src := &fakeEngine{
 		images: []Image{

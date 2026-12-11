@@ -97,6 +97,50 @@ func TestVolumesWithSizes(t *testing.T) {
 	}
 }
 
+// The anonymous marker has an empty value, so only its key can identify it.
+// Lines are what `volume ls --format '{{.Name}}\t{{.Labels}}'` prints.
+func TestVolumesMarksAnonymous(t *testing.T) {
+	out := strings.Join([]string{
+		"pgdata\tcom.docker.compose.project=shop,com.docker.compose.volume=pgdata",
+		"819bf0700f92\tcom.docker.volume.anonymous=",
+		"1cb2269db33c\tcom.docker.compose.project=shop,com.docker.volume.anonymous=\r", // CRLF from a Windows docker.exe
+		"bare\t",
+		"lookalike\tnote=com.docker.volume.anonymous", // the key as a value, not a key
+	}, "\n")
+	d := cli(func(argv []string) (string, error) {
+		j := strings.Join(argv, " ")
+		switch {
+		case strings.Contains(j, "volume ls"):
+			if !strings.Contains(j, "{{.Labels}}") {
+				t.Errorf("volume ls must ask for labels: %v", argv)
+			}
+			return out, nil
+		case strings.Contains(j, "system df"):
+			return "", errors.New("df unsupported")
+		}
+		t.Fatalf("unexpected argv %v", argv)
+		return "", nil
+	})
+	vols, err := d.Volumes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"pgdata": false, "819bf0700f92": true, "1cb2269db33c": true, "bare": false, "lookalike": false}
+	if len(vols) != len(want) {
+		t.Fatalf("got %d volumes, want %d: %+v", len(vols), len(want), vols)
+	}
+	for _, v := range vols {
+		anon, ok := want[v.Name]
+		if !ok {
+			t.Errorf("unexpected volume name %q", v.Name)
+			continue
+		}
+		if v.Anonymous != anon {
+			t.Errorf("%s: Anonymous = %v, want %v", v.Name, v.Anonymous, anon)
+		}
+	}
+}
+
 func TestVolumesWhenDfFails(t *testing.T) {
 	d := cli(func(argv []string) (string, error) {
 		j := strings.Join(argv, " ")

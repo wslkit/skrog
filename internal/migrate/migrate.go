@@ -29,13 +29,23 @@ type Image struct {
 	Size int64
 }
 
-// Volume is a named source volume.
+// Volume is a source volume.
 type Volume struct {
 	Name string
 	// Size is the on-disk size in bytes, or -1 when the source could not
 	// report it (older engines); planning still lists it, sized "unknown".
 	Size int64
+	// Anonymous marks a volume docker created for a container's VOLUME or
+	// `-v /path` rather than one a user named: the engine labels those
+	// com.docker.volume.anonymous. They belong to specific containers, and
+	// containers do not migrate, so on the destination nothing would ever
+	// mount them again. Planning skips them.
+	Anonymous bool
 }
+
+// AnonymousVolumeLabel is the label dockerd puts on volumes it creates for a
+// container rather than by name (moby 23.0 and later).
+const AnonymousVolumeLabel = "com.docker.volume.anonymous"
 
 // Engine enumerates a docker engine's migratable state. Both the source
 // (Docker Desktop) and destination (Skrog) are Engines.
@@ -68,6 +78,18 @@ type Plan struct {
 	SkippedImgs  []Image  // already on the destination
 	SkippedVols  []Volume // already on the destination
 	Unreferenced int      // dangling source images, not migratable
+	Anonymous    []Volume // anonymous source volumes, not migratable
+}
+
+// AnonymousBytes is the size of the anonymous volumes left behind.
+func (p Plan) AnonymousBytes() int64 {
+	var n int64
+	for _, v := range p.Anonymous {
+		if v.Size > 0 {
+			n += v.Size
+		}
+	}
+	return n
 }
 
 // TotalBytes is the size of everything that would actually move.
@@ -157,6 +179,12 @@ func (m *Migrator) Plan(ctx context.Context) (Plan, error) {
 
 	for _, vol := range srcVols {
 		if !m.selected(vol.Name) {
+			continue
+		}
+		// After the Only filter, so a scoped run does not report anonymous
+		// volumes it was never asked about.
+		if vol.Anonymous {
+			p.Anonymous = append(p.Anonymous, vol)
 			continue
 		}
 		has, err := m.Transfer.HasVolume(ctx, vol.Name)
