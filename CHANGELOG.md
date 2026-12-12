@@ -12,6 +12,17 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-12-12
+
+A policy release. `skrog policy` gains four rules for host access that `--privileged`
+does not cover: devices, unconfined security options, and the engine's own socket, which
+a container can use to start a privileged one without passing the bridge. Existing rules
+close four gaps: `deny-privileged` now judges `docker exec --privileged`,
+`deny-host-namespaces` covers the user and cgroup namespaces, and `allow-bind-sources`
+judges volumes a `--mount` creates. Fields written in lower case, which dockerd accepts,
+are now judged too. **A rule set that allowed one of those requests before refuses it
+now.** The new rules are off unless set.
+
 ### Added
 
 - **Policy rules for host access that `deny-privileged` does not cover** (#581). A rule
@@ -1801,7 +1812,8 @@ Below are not ours, but you will hit them.
   both preserved. If you use the wslc backend with non-root containers, this
   is a reason to update WSL. The distro backend was never affected.
 
-[Unreleased]: https://github.com/wslkit/skrog/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/wslkit/skrog/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/wslkit/skrog/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/wslkit/skrog/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/wslkit/skrog/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/wslkit/skrog/compare/v0.12.0...v0.13.0
