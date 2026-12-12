@@ -1335,7 +1335,12 @@ Named engines (`skrog target create`) under the same state directory are
 removed too, and the prompt lists them. To remove just one, use
 `skrog target remove <name>`.
 
-Exit codes: 0 ok, 1 error.
+The distro to remove comes from the install manifest. With no manifest, an
+explicit --distro is removed as named; otherwise skrog-engine is removed only
+if its disk is in this state directory, so uninstalling one --state-dir can
+never take another install's engine.
+
+Exit codes: 0 ok, 1 error, 2 refused (the distro is not this install's).
 
 flags:
   -distro string
