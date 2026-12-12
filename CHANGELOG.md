@@ -14,6 +14,16 @@ useful than saying where the real one is.
 
 ### Added
 
+- **`skrog relocate --fast` moves the disk in place** (#613). Instead of exporting the
+  engine to a checksummed archive and importing it at the target, it runs
+  `wsl --manage <distro> --move`: no archive, and the target needs the disk's size free
+  rather than twice that. It needs WSL 3.1.0 or later, the first release that moves a
+  disk to another drive with a correct ACL, and every other distro stopped, because WSL
+  holds every disk open while any distro runs; it waits up to 90 s for WSL to release the
+  disk. When it cannot move it says why and uses the export path, which stays the default.
+  If a move leaves the distro neither where it was nor at the target, it stops and deletes
+  nothing. `--json` gains `method` (`export` or `move`) and `fallbackReason`.
+
 - **`skrog doctor` explains two WSL 3.1 settings when they are set** (#613). The VM-sizing
   check adds a note for `[experimental] memoryPageSize=medium` (2 MiB host pages, which
   WSL says cost host memory) and for `[general] instanceIdleTimeout` below 0, which the

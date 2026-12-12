@@ -142,6 +142,20 @@ func WSLSupportsVirtiofs(version string) bool {
 	return err == nil && !older
 }
 
+// MinMoveWSLVersion is the first WSL release whose `wsl --manage --move` sets
+// the moved disk's ACL correctly on another volume (microsoft/WSL#42487).
+// Older releases have the command, but a cross-volume move could leave a disk
+// WSL then cannot open, so `skrog relocate --fast` falls back below it (#613).
+const MinMoveWSLVersion = "3.1.0"
+
+// WSLSupportsFastMove reports whether `relocate --fast` may use `wsl --manage
+// --move`. An unparseable or empty version is "no": the export path is safe
+// everywhere.
+func WSLSupportsFastMove(version string) bool {
+	older, err := versionOlder(version, MinMoveWSLVersion)
+	return err == nil && !older
+}
+
 // versionOlder compares dotted numeric versions. Returns an error for input it
 // cannot parse, so callers can skip the check instead of guessing.
 func versionOlder(got, min string) (bool, error) {

@@ -304,6 +304,10 @@ type relocateJSONShape struct {
 	DryRun      bool     `json:"dryRun"`
 	Restarted   bool     `json:"restarted"`
 	ArchiveKept string   `json:"archiveKept,omitempty"`
+	// method and fallbackReason are additive (#613): "export" unless --fast
+	// moved the disk in place.
+	Method         string `json:"method"`
+	FallbackReason string `json:"fallbackReason,omitempty"`
 }
 
 // engineListJSON is `skrog engine list --json` (#65): what this build can

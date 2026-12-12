@@ -872,7 +872,7 @@ flags:
 move the engine data dir to another drive
 
 ```
-usage: skrog relocate <new-directory> [--restart] [--dry-run] [--keep-archive] [--json]
+usage: skrog relocate <new-directory> [--restart] [--dry-run] [--fast] [--keep-archive] [--json]
 
 Moves the engine's data directory — the virtual disk, and every image,
 container and volume in it — to another drive. "Move it off C:" is what this
@@ -891,8 +891,17 @@ import fails, the error prints the exact command that restores it.
 Because the archive and the new disk briefly coexist, the target needs roughly
 twice the current disk's size free. That is checked before anything is touched.
 
+--fast moves the disk itself with "wsl --manage --move" instead: no archive, and
+only the disk's size free on the target. It needs WSL 3.1.0 or later (older
+releases could leave a disk moved to another drive unreadable) and every other
+distro stopped, because WSL holds the disk open while any distro runs; it
+waits up to 90 s for WSL to let go. Whenever it cannot move, it says why and
+uses the export and import above, so it needs the export's free space to
+fall back.
+
   skrog relocate D:\skrog --dry-run      # what it would do, and what it needs
   skrog relocate D:\skrog --restart      # move it, then bring the engine back
+  skrog relocate D:\skrog --fast         # move the disk itself, where WSL can
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 not installed, 12 not enough space.
 
@@ -901,6 +910,8 @@ flags:
     	WSL distro (default: from the install manifest)
   -dry-run
     	print the steps and change nothing
+  -fast
+    	move the disk in place with wsl --manage --move (WSL 3.1+), falling back to export and import
   -json
     	emit machine-readable JSON
   -keep-archive

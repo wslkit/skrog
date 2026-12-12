@@ -202,3 +202,16 @@ func TestExistingDistroPointsAtEngineUpgrade(t *testing.T) {
 		t.Errorf("the refusal should name `skrog engine upgrade`; problems: %+v", r.Problems)
 	}
 }
+
+// #613: --fast moves only where WSL fixed cross-volume ACLs, and never on a
+// version it cannot read.
+func TestWSLSupportsFastMove(t *testing.T) {
+	for v, want := range map[string]bool{
+		"3.1.0.0": true, "3.1.0": true, "3.2.1.0": true, "4.0.0.0": true,
+		"3.0.5.0": false, "2.7.8.0": false, "": false, "unknown": false,
+	} {
+		if got := provision.WSLSupportsFastMove(v); got != want {
+			t.Errorf("WSLSupportsFastMove(%q) = %v, want %v", v, got, want)
+		}
+	}
+}

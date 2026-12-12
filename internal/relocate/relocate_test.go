@@ -20,6 +20,8 @@ type fakeWSL struct {
 	// importSkipsDisk makes Import "succeed" without producing a disk, the
 	// shape that must still be caught as an orphan.
 	importSkipsDisk bool
+	// list is what List returns: the running distros the fast path checks.
+	list []wsl.Distro
 }
 
 func (f *fakeWSL) Status(context.Context) (wsl.Status, error) { return wsl.Status{}, nil }
@@ -44,7 +46,7 @@ func (f *fakeWSL) Import(_ context.Context, _, installDir, _ string) error {
 func (f *fakeWSL) Unregister(context.Context, string) error { f.unregistered = true; return nil }
 func (f *fakeWSL) Terminate(context.Context, string) error  { return nil }
 func (f *fakeWSL) List(context.Context) ([]wsl.Distro, error) {
-	return nil, nil
+	return f.list, nil
 }
 func (f *fakeWSL) Exec(context.Context, string, string, ...string) (string, error) { return "", nil }
 func (f *fakeWSL) Start(context.Context, string, string, ...string) (func(), error) {

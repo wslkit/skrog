@@ -28,10 +28,11 @@ func runRelocate(args []string) int {
 		dryRun      = fs.Bool("dry-run", false, "print the steps and change nothing")
 		restart     = fs.Bool("restart", false, "start the engine again afterwards")
 		keepArchive = fs.Bool("keep-archive", false, "keep the transfer archive instead of deleting it")
+		fast        = fs.Bool("fast", false, "move the disk in place with wsl --manage --move (WSL 3.1+), falling back to export and import")
 		asJSON      = fs.Bool("json", false, "emit machine-readable JSON")
 	)
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, `usage: skrog relocate <new-directory> [--restart] [--dry-run] [--keep-archive] [--json]
+		fmt.Fprintf(os.Stderr, `usage: skrog relocate <new-directory> [--restart] [--dry-run] [--fast] [--keep-archive] [--json]
 
 Moves the engine's data directory — the virtual disk, and every image,
 container and volume in it — to another drive. "Move it off C:" is what this
@@ -50,8 +51,17 @@ import fails, the error prints the exact command that restores it.
 Because the archive and the new disk briefly coexist, the target needs roughly
 twice the current disk's size free. That is checked before anything is touched.
 
+--fast moves the disk itself with "wsl --manage --move" instead: no archive, and
+only the disk's size free on the target. It needs WSL 3.1.0 or later (older
+releases could leave a disk moved to another drive unreadable) and every other
+distro stopped, because WSL holds the disk open while any distro runs; it
+waits up to 90 s for WSL to let go. Whenever it cannot move, it says why and
+uses the export and import above, so it needs the export's free space to
+fall back.
+
   skrog relocate D:\skrog --dry-run      # what it would do, and what it needs
   skrog relocate D:\skrog --restart      # move it, then bring the engine back
+  skrog relocate D:\skrog --fast         # move the disk itself, where WSL can
 
 Exit codes: 0 ok, %d error, %d usage, %d not installed, %d not enough space.
 
@@ -119,10 +129,24 @@ flags:
 		return exitUsage
 	}
 
+	local := wsl.NewLocal()
+	// --fast asks WSL what it is only when used: wsl --status and --version
+	// are slow, and an unknown version is a fallback, never a guess.
+	var wslVersion string
+	if *fast {
+		if st, err := local.Status(ctx); err == nil {
+			wslVersion = st.Version
+		}
+	}
+
 	r := &relocate.Runner{
-		WSL:    wsl.NewLocal(),
-		Volume: relocate.RealVolume{},
-		Logger: cliLogger(false),
+		WSL:        local,
+		Move:       local.Move,
+		BasePath:   wsl.DistroBasePath,
+		CanMove:    provision.WSLSupportsFastMove(wslVersion),
+		WSLVersion: wslVersion,
+		Volume:     relocate.RealVolume{},
+		Logger:     cliLogger(false),
 		Stop: func(ctx context.Context) error {
 			// Record the desired state too, or a running supervisor restarts
 			// the engine in the middle of the export.
@@ -151,6 +175,7 @@ flags:
 		DryRun:      *dryRun,
 		Restart:     *restart,
 		KeepArchive: *keepArchive,
+		Fast:        *fast,
 	})
 
 	if *asJSON {
@@ -191,6 +216,11 @@ func reportRelocateError(err error, asJSON bool) int {
 }
 
 func printRelocateReport(rep relocate.Report) {
+	// --fast that could not move says why first, so the slower path and its
+	// space need are not a surprise.
+	if rep.FallbackReason != "" {
+		fmt.Printf("--fast: %s, so %s export and import instead.\n\n", rep.FallbackReason, map[bool]string{true: "it would", false: "it used"}[rep.DryRun])
+	}
 	if rep.DryRun {
 		fmt.Printf("would move %s from %s to %s:\n", rep.Distro, rep.From, rep.To)
 		for _, s := range rep.Steps {
@@ -200,7 +230,11 @@ func printRelocateReport(rep relocate.Report) {
 			rep.To, relocate.HumanBytes(rep.NeedBytes), relocate.HumanBytes(rep.FreeBytes))
 		return
 	}
-	fmt.Printf("%s: moved to %s (%s transferred)\n", rep.Distro, rep.To, relocate.HumanBytes(uint64(rep.MovedBytes)))
+	if rep.Method == relocate.MethodMove {
+		fmt.Printf("%s: moved to %s in place (%s disk)\n", rep.Distro, rep.To, relocate.HumanBytes(uint64(rep.MovedBytes)))
+	} else {
+		fmt.Printf("%s: moved to %s (%s transferred)\n", rep.Distro, rep.To, relocate.HumanBytes(uint64(rep.MovedBytes)))
+	}
 	if rep.ArchiveKept != "" {
 		fmt.Printf("  archive kept at %s — delete it once you are satisfied\n", rep.ArchiveKept)
 	}
@@ -212,16 +246,18 @@ func printRelocateReport(rep relocate.Report) {
 // relocateJSON maps the report onto the pinned JSON shape.
 func relocateJSON(rep relocate.Report) relocateJSONShape {
 	return relocateJSONShape{
-		Distro:      rep.Distro,
-		From:        rep.From,
-		To:          rep.To,
-		MovedBytes:  rep.MovedBytes,
-		SHA256:      rep.SHA256,
-		NeedBytes:   rep.NeedBytes,
-		FreeBytes:   rep.FreeBytes,
-		Steps:       rep.Steps,
-		DryRun:      rep.DryRun,
-		Restarted:   rep.Restarted,
-		ArchiveKept: rep.ArchiveKept,
+		Distro:         rep.Distro,
+		From:           rep.From,
+		To:             rep.To,
+		MovedBytes:     rep.MovedBytes,
+		SHA256:         rep.SHA256,
+		NeedBytes:      rep.NeedBytes,
+		FreeBytes:      rep.FreeBytes,
+		Steps:          rep.Steps,
+		DryRun:         rep.DryRun,
+		Restarted:      rep.Restarted,
+		ArchiveKept:    rep.ArchiveKept,
+		Method:         rep.Method,
+		FallbackReason: rep.FallbackReason,
 	}
 }

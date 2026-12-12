@@ -55,7 +55,7 @@ _skrog() {
             profile) flags="--json --state-dir" ;;
             proxy) flags="--distro --no-context --no-path-translation --pipe --sddl --socket --state-dir" ;;
             prune) flags="--all --build-cache --json --until --volumes" ;;
-            relocate) flags="--distro --dry-run --json --keep-archive --restart --state-dir" ;;
+            relocate) flags="--distro --dry-run --fast --json --keep-archive --restart --state-dir" ;;
             remote) flags="--certs --host --json --state-dir" ;;
             reset) flags="--json --state-dir --to" ;;
             restart) flags="--state-dir --supervisor --timeout" ;;
