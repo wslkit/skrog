@@ -148,9 +148,11 @@ flags:
 	go prov.SeedExisting(ctx)
 
 	srv := &pipeproxy.Server{
-		Logger:  log,
-		Handler: pipeproxy.RewriteBindsProvenanced(auditor, watcher, prov),
-		Dialer:  dialer,
+		// Docker API clients: tell them why the engine is not there (#609).
+		DialFailureReply: true,
+		Logger:           log,
+		Handler:          pipeproxy.RewriteBindsProvenanced(auditor, watcher, prov),
+		Dialer:           dialer,
 	}
 	// And the supervisor has to be able to see these clients at all: they
 	// never cross its pipe, so without this record it idle-stopped the engine

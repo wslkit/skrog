@@ -61,6 +61,15 @@ type Server struct {
 	// Windows bind paths; the transport itself stays oblivious either way.
 	Handler func(client net.Conn, engine io.ReadWriteCloser) error
 
+	// DialFailureReply, when set, answers a client whose engine could not be
+	// reached with an HTTP 503 carrying the reason, as a Docker API error
+	// body, instead of only closing the connection (#609). The docker CLI then
+	// prints "Error response from daemon: skrog: ..." rather than "The pipe
+	// has been ended". Only for servers whose clients speak HTTP -- the
+	// Docker API; a client that does not send an HTTP request first still
+	// just sees the close.
+	DialFailureReply bool
+
 	wg sync.WaitGroup
 
 	mu     sync.Mutex
@@ -194,9 +203,11 @@ func (s *Server) handle(ctx context.Context, client net.Conn) {
 
 	engine, err := s.Dialer.Dial(ctx)
 	if err != nil {
-		// The client is left to see a closed connection; there is no HTTP
-		// response to send, because the transport does not speak HTTP.
 		log.Error("dial engine", "error", err)
+		if s.DialFailureReply {
+			replyEngineUnavailable(client, err)
+		}
+		// Otherwise the client sees a closed connection.
 		return
 	}
 	defer engine.Close()

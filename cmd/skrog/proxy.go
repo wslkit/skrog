@@ -125,8 +125,10 @@ flags:
 
 	dialer := engineDialer(targetDistro, *socketPath, opts.StateDir, log)
 	srv := &pipeproxy.Server{
-		Dialer: dialer,
-		Logger: log,
+		// Docker API clients: tell them why the engine is not there (#609).
+		DialFailureReply: true,
+		Dialer:           dialer,
+		Logger:           log,
 	}
 	if !*noRewrite {
 		// Guarded here too. This is the debug bridge, so the case is weaker

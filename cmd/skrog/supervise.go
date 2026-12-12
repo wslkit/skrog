@@ -405,9 +405,11 @@ flags:
 
 	metrics := &pipeproxy.Metrics{}
 	srv := &pipeproxy.Server{
-		Logger:  log,
-		Handler: handler,
-		Metrics: metrics,
+		// Docker API clients: tell them why the engine is not there (#609).
+		DialFailureReply: true,
+		Logger:           log,
+		Handler:          handler,
+		Metrics:          metrics,
 	}
 	sup := &supervise.Supervisor{
 		Engine:   engineImpl,
