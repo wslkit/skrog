@@ -44,7 +44,15 @@ Shapes are pinned by `cmd/skrog/jsonshapes_test.go`.
 - `engine`: `running` | `idle` | `stopped`. **`idle`** is the engine stopped by the
   idle timeout, or by a `wsl --shutdown` the supervisor saw happen (#518) —
   healthy, it wakes on the next `docker` call. Scripts can tell
-  it from broken.
+  it from broken. An engine the supervisor is failing to start keeps one of these
+  values too (usually `idle`); `lastStartError` is what says so.
+- `lastStartError` (#609): **present only while the supervisor is failing to start the
+  engine** and `desired` is `running`, absent otherwise. `error` is the last failure as
+  logged, `code` is WSL's own error code when there is one (for example
+  `Wsl/Service/CreateInstance/CreateVm/HCS/ERROR_LOGON_TYPE_NOT_GRANTED`, which is
+  stable across display languages, unlike the message), `at` is the time of the last
+  attempt and `attempts` how many in a row have failed. A readiness probe can treat its
+  presence as "not coming up on its own".
 - `desired`: `running` | `stopped` (what `skrog start`/`stop` last asked for).
 - `profile`: omitted when no profile is active.
 - `target`: the named engine this status describes ([targets.md](targets.md)); omitted

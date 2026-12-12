@@ -60,6 +60,9 @@ type Facts struct {
 	// SupervisorHeld is true when the single-instance lock is held, i.e. a
 	// supervisor is running.
 	SupervisorHeld bool
+	// StartFailure is the supervisor's record of failing engine starts (#609),
+	// nil when starts are not failing.
+	StartFailure *supervise.StartFailure
 
 	// ServedEndpoint is the DOCKER_HOST the running supervisor actually bound,
 	// and ActiveEndpoint is the one the active docker context points at. Both
@@ -349,6 +352,7 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		f.GUI.EngineInstalled = true
 	}
 	f.SupervisorHeld = supervise.Held(stateDir)
+	f.StartFailure = supervise.ReadStartFailure(stateDir)
 
 	// Only under the lock: the endpoint record outlives a supervisor killed
 	// hard, and comparing against a pipe nothing is serving would be worse than

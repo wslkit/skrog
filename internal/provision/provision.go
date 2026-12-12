@@ -419,17 +419,23 @@ func proxyEnv(proxy, noProxy string) string {
 
 // applyNetwork writes the proxy env file and installs (or removes) the host CA
 // bundle. Best-effort: a network-config failure logs but does not stop the
-// engine, which must still come up.
-func (p *Provisioner) applyNetwork(ctx context.Context, opts Options) {
-	if err := p.writeDistroFile(ctx, opts, "/etc/skrog/network.env",
-		[]byte(proxyEnv(opts.Network.Proxy, opts.Network.NoProxy))); err != nil {
-		p.logger().Warn("could not write engine proxy config", "error", err)
+// engine, which must still come up. The one error it returns is a WSL failure that
+// means nothing can run in the distro (#609): this is the start's first exec,
+// so it is where a VM WSL cannot create shows up.
+func (p *Provisioner) applyNetwork(ctx context.Context, opts Options) error {
+	envErr := p.writeDistroFile(ctx, opts, "/etc/skrog/network.env",
+		[]byte(proxyEnv(opts.Network.Proxy, opts.Network.NoProxy)))
+	if envErr != nil {
+		p.logger().Warn("could not write engine proxy config", "error", envErr)
+		if wsl.CannotRun(wsl.ErrorCode(envErr)) {
+			return envErr // nothing else can run either; StartEngine stops here
+		}
 	}
 
 	if len(opts.Network.HostCAPEM) > 0 {
 		if err := p.writeDistroFile(ctx, opts, hostCABundle, opts.Network.HostCAPEM); err != nil {
 			p.logger().Warn("could not stage host CAs", "error", err)
-			return
+			return nil
 		}
 		// Split the bundle into one cert per file (Alpine requirement) under
 		// Skrog's own prefix, then rebuild the trust store.
@@ -446,6 +452,7 @@ func (p *Provisioner) applyNetwork(ctx context.Context, opts Options) {
 		p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c",
 			"rm -f "+hostCAGlob+" "+hostCABundle+"; update-ca-certificates >/dev/null 2>&1 || true")
 	}
+	return nil
 }
 
 // applyEngineDefaults lands engineconfig.Defaults in the distro's daemon.json
@@ -785,7 +792,14 @@ func (p *Provisioner) StartEngine(ctx context.Context, opts Options) error {
 	// Corporate-network config is applied before launch and sourced by the
 	// dockerd command, so proxy env and trusted CAs are in place for the very
 	// first registry pull (#62).
-	p.applyNetwork(ctx, opts)
+	if err := p.applyNetwork(ctx, opts); err != nil {
+		// WSL cannot run anything in the distro (#609). Every later step
+		// would fail the same way and the socket wait would sit out its whole
+		// timeout for a daemon that cannot start; stop here and say why.
+		ph.mark("vmUnavailable")
+		p.logger().Info("engine start phases", ph.args()...)
+		return fmt.Errorf("WSL cannot run the %s distro: %w", opts.Distro, err)
+	}
 	p.applyLoopbackReplies(ctx, opts)
 
 	// GPU and GUI CDI specs, likewise applied before launch so the engine picks

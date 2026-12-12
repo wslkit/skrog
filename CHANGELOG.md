@@ -34,6 +34,18 @@ useful than saying where the real one is.
   A probe that does not run now leaves the secret alone, and the bridge reads the secret
   on each connection, so one written after the supervisor started takes effect at once.
 
+- **An engine WSL cannot start is reported as failing, not idle, and fails in seconds**
+  (#609). When WSL could not create its VM (for example
+  `HCS/ERROR_LOGON_TYPE_NOT_GRANTED`, which a reboot or `Restart-Service vmcompute`
+  clears), every `docker` command waited about 70 s and then printed only `The pipe has
+  been ended`, `skrog status` said `engine idle`, and `skrog doctor` said a docker command
+  would wake it. The start now stops at its first WSL call that fails this way, so a
+  docker command fails in a few seconds. `status` shows the failure and WSL's error code
+  beside `engine`, and `status --json` gains an additive `lastStartError` object, present
+  only while starts are failing; `engine` keeps its documented values. `doctor` fails the
+  supervisor check with the error code and what to do about it, so **`skrog doctor` now
+  exits 1 while the engine cannot start**, where it used to exit 0.
+
 - **`skrog migrate` skips anonymous volumes, as its help always said** (#607). It used to
   copy them too. Volumes that dockerd labels `com.docker.volume.anonymous` belong to
   specific containers, and containers do not migrate, so on the Skrog engine nothing would

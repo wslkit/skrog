@@ -203,6 +203,12 @@ type Supervisor struct {
 
 	// failures counts consecutive start failures, for backoff.
 	failures int
+	// failureRecorded is whether start-failure.json is on disk (#609), so the
+	// healthy path removes it once rather than on every tick.
+	failureRecorded bool
+	// failureSwept is set once the first success has removed any record a
+	// previous supervisor left (one that was failing before a reboot, say).
+	failureSwept bool
 	// nextTry is the earliest moment another start attempt is allowed.
 	nextTry time.Time
 }
@@ -524,9 +530,11 @@ func (s *Supervisor) reconcileLocked(ctx context.Context, up bool, probeErr erro
 			s.nextTry = time.Now().Add(delay)
 			s.log().Error("engine start failed",
 				"error", err, "retryIn", delay, "consecutiveFailures", s.failures)
+			s.noteStartFailed(err)
 			return
 		}
 		s.failures = 0
+		s.noteStartSucceeded()
 		s.nextTry = time.Time{}
 		s.startGen++ // #437: a concurrent probe's reading is now stale
 		s.upSince = s.now()
@@ -569,6 +577,7 @@ func (s *Supervisor) reconcileLocked(ctx context.Context, up bool, probeErr erro
 		// Healthy: a success observed by the loop also resets backoff, so one
 		// bad patch (a WSL update mid-flight, say) does not tax the next.
 		s.failures = 0
+		s.noteStartSucceeded()
 		s.nextTry = time.Time{}
 		s.sawUp = true
 		if s.upSince.IsZero() {
@@ -780,9 +789,11 @@ func (s *Supervisor) Demand(ctx context.Context) error {
 		s.nextTry = time.Now().Add(delay)
 		s.log().Error("cold start failed",
 			"error", err, "retryIn", delay, "consecutiveFailures", s.failures)
+		s.noteStartFailed(err)
 		return err
 	}
 	s.failures = 0
+	s.noteStartSucceeded()
 	s.nextTry = time.Time{}
 	s.startGen++ // #437: a tick probing right now is holding a stale reading
 	// Cleared only after a successful start, so a second connection arriving
