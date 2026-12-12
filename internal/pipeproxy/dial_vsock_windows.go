@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +41,15 @@ type VsockDialer struct {
 	// squatting the vsock port while the engine is idle-stopped is rejected
 	// before any docker traffic flows. Empty keeps the pre-#81 handshake.
 	Secret string
+
+	// SecretFile, when set, is read for the secret on every dial instead of
+	// using Secret. The host copy is written by the engine start, which can
+	// come after the supervisor built this dialer -- the first cold start, or
+	// one after the file was lost -- and a secret read once at construction
+	// then stays empty, refusing the /2 agent until a restart (#611). The read
+	// is a few dozen bytes per connection against a handshake's round trip.
+	// A missing or unreadable file means no secret, as at construction.
+	SecretFile string
 
 	// dialHV overrides the transport dial in tests.
 	dialHV func(ctx context.Context, vmid guid.GUID) (io.ReadWriteCloser, error)
@@ -80,6 +91,19 @@ func discoverVMIDs() ([]guid.GUID, error) {
 		}
 	}
 	return ids, nil
+}
+
+// secret is the agent secret for this dial: SecretFile's contents when set,
+// otherwise Secret.
+func (d *VsockDialer) secret() string {
+	if d.SecretFile == "" {
+		return d.Secret
+	}
+	b, err := os.ReadFile(d.SecretFile)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func (d *VsockDialer) port() uint32 {
@@ -156,7 +180,7 @@ func (d *VsockDialer) dialVM(ctx context.Context, vmid guid.GUID) (io.ReadWriteC
 		dc.SetDeadline(time.Now().Add(d.timeout()))
 		defer dc.SetDeadline(time.Time{})
 	}
-	if _, err := vsockproto.ClientHandshake(conn, d.Secret); err != nil {
+	if _, err := vsockproto.ClientHandshake(conn, d.secret()); err != nil {
 		conn.Close()
 		return nil, err
 	}

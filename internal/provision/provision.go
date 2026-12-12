@@ -1026,8 +1026,16 @@ const agentSecretScript = `f=` + DistroAgentSecret + `; ` +
 func (p *Provisioner) ensureAgentSecret(ctx context.Context, opts Options) {
 	hostPath := AgentSecretPath(opts.StateDir)
 
-	ver, _ := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c",
+	ver, err := p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c",
 		"skrog-agent -version 2>/dev/null || hawser-agent -version 2>/dev/null || true")
+	if err != nil {
+		// The probe did not run -- WSL could not start the distro, say. That
+		// is no evidence about the agent, and removing the secret on it cost
+		// every later connection the fast path (#611): the next supervisor
+		// read no secret and refused the /2 agent's banner. Keep what is there.
+		p.logger().Debug("agent version probe failed; leaving the agent secret as it is", "error", err)
+		return
+	}
 	if !strings.Contains(ver, "skrog-agent/2") && !strings.Contains(ver, "hawser-agent/2") {
 		// No auth-capable agent: ensure the host holds no secret, so the
 		// dialer uses the v1 handshake this agent understands.
