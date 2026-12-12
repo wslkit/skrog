@@ -137,6 +137,18 @@ func (f *File) Get(key string) (string, bool) {
 	return v, true
 }
 
+// GetIn returns a key from a named section, for settings Skrog reports but
+// does not manage (#613): `[experimental] memoryPageSize`, `[general]
+// instanceIdleTimeout`. Same matching as Get: only that section counts.
+func (f *File) GetIn(section, key string) (string, bool) {
+	i := f.findIn(section, key)
+	if i < 0 {
+		return "", false
+	}
+	_, v := splitKV(f.lines[i])
+	return v, true
+}
+
 // All returns every managed key currently set, for reporting the effective
 // configuration.
 func (f *File) All() map[string]string {

@@ -12,6 +12,15 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Added
+
+- **`skrog doctor` explains two WSL 3.1 settings when they are set** (#613). The VM-sizing
+  check adds a note for `[experimental] memoryPageSize=medium` (2 MiB host pages, which
+  WSL says cost host memory) and for `[general] instanceIdleTimeout` below 0, which the
+  WSL settings app's new "Keep WSL VM alive" option writes: distros then never stop on
+  their own, so `skrog compact` needs them stopped by hand. The verdict does not change,
+  and neither setting is ever written.
+
 ### Fixed
 
 - **`docker` says why the engine is unreachable** (#609). When the bridge could not reach

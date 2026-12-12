@@ -460,3 +460,18 @@ func TestSectionOf(t *testing.T) {
 		}
 	}
 }
+
+// #613: GetIn reads settings Skrog reports but does not manage, from exactly
+// the section named.
+func TestGetInReadsANamedSection(t *testing.T) {
+	f := load(t, write(t, "[wsl2]\nmemory=4GB\nmemoryPageSize=medium\n\n[experimental]\nMemoryPageSize = medium\n\n[General]\ninstanceIdleTimeout=-1\n"))
+	if v, ok := f.GetIn("experimental", "memoryPageSize"); !ok || v != "medium" {
+		t.Errorf("experimental.memoryPageSize = %q, %v", v, ok)
+	}
+	if v, ok := f.GetIn("general", "instanceIdleTimeout"); !ok || v != "-1" {
+		t.Errorf("general.instanceIdleTimeout = %q, %v", v, ok)
+	}
+	if _, ok := f.GetIn("general", "memory"); ok {
+		t.Error("found a key in a section it is not in")
+	}
+}
