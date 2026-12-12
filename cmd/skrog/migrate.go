@@ -147,10 +147,11 @@ flags:
 
 func printPlan(p migrate.Plan) {
 	if p.Empty() {
-		fmt.Println("Nothing to migrate: the Skrog engine already has everything the source does.")
+		fmt.Println("Nothing to migrate: the Skrog engine already has everything the source can move.")
 		if p.Unreferenced > 0 {
 			fmt.Printf("(%d dangling source image(s) skipped — they have no tag to move.)\n", p.Unreferenced)
 		}
+		printAnonymous(p)
 		return
 	}
 	fmt.Printf("Would migrate %s in total:\n", migrate.ByteSize(p.TotalBytes()))
@@ -173,4 +174,18 @@ func printPlan(p migrate.Plan) {
 	if p.Unreferenced > 0 {
 		fmt.Printf("Dangling source images skipped (no tag to move): %d.\n", p.Unreferenced)
 	}
+	printAnonymous(p)
+}
+
+// printAnonymous says which anonymous volumes stay behind and why, because a
+// database container's data is often one of them: the postgres image, for
+// one, declares VOLUME for its data directory, so a container started without
+// a named volume keeps its data in an anonymous one.
+func printAnonymous(p migrate.Plan) {
+	if len(p.Anonymous) == 0 {
+		return
+	}
+	fmt.Printf("\nAnonymous volumes skipped (%d, %s): they belong to containers, which do not move.\n",
+		len(p.Anonymous), migrate.ByteSize(p.AnonymousBytes()))
+	fmt.Println("To keep one, copy it into a named volume on the source first, then migrate that.")
 }

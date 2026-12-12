@@ -12,6 +12,16 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`skrog migrate` skips anonymous volumes, as its help always said** (#607). It used to
+  copy them too. Volumes that dockerd labels `com.docker.volume.anonymous` belong to
+  specific containers, and containers do not migrate, so on the Skrog engine nothing would
+  mount them again. On a real Docker Desktop that was 9 of 10 volumes. The plan now lists
+  how many were skipped and their size, because a database's data is often one of them
+  (the postgres image declares its data directory a `VOLUME`). To keep one, copy it into a
+  named volume on the source first.
+
 ## [0.13.1] — 2026-12-11
 
 A security release. The default engine moves to 29.10.2, which fixes nine BuildKit CVEs

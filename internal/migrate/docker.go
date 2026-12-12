@@ -100,16 +100,20 @@ func (d DockerCLI) Images(ctx context.Context) ([]Image, error) {
 	return images, nil
 }
 
-// Volumes lists named volumes with sizes. `docker system df -v` reports
-// per-volume size; `volume ls` alone does not.
+// Volumes lists volumes with sizes, marking anonymous ones. `docker system df
+// -v` reports per-volume size; `volume ls` alone does not.
 func (d DockerCLI) Volumes(ctx context.Context) ([]Volume, error) {
-	out, err := d.output(ctx, "volume", "ls", "--format", "{{.Name}}")
+	// {{.Labels}} renders as "k=v,k2=v2". {{.Label "k"}} cannot tell an
+	// absent label from the anonymous one, whose value is empty.
+	out, err := d.output(ctx, "volume", "ls", "--format", "{{.Name}}\t{{.Labels}}")
 	if err != nil {
 		return nil, err
 	}
 	var vols []Volume
 	sizes := d.volumeSizes(ctx) // best-effort; missing sizes become -1
-	for _, name := range strings.Split(strings.TrimSpace(out), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		line = strings.TrimRight(line, "\r")
+		name, labels, _ := strings.Cut(line, "\t")
 		if name == "" {
 			continue
 		}
@@ -117,9 +121,22 @@ func (d DockerCLI) Volumes(ctx context.Context) ([]Volume, error) {
 		if !ok {
 			sz = -1
 		}
-		vols = append(vols, Volume{Name: name, Size: sz})
+		vols = append(vols, Volume{Name: name, Size: sz, Anonymous: hasLabel(labels, AnonymousVolumeLabel)})
 	}
 	return vols, nil
+}
+
+// hasLabel reports whether a {{.Labels}} rendering ("k=v,k2=v2") carries key.
+// The rendering does not escape commas, so another label's value that itself
+// contains ",<key>=" would also match; for the anonymous marker that would
+// only skip a volume, never move one that should stay.
+func hasLabel(labels, key string) bool {
+	for _, kv := range strings.Split(labels, ",") {
+		if k, _, _ := strings.Cut(kv, "="); k == key {
+			return true
+		}
+	}
+	return false
 }
 
 // volumeSizes maps volume name -> bytes via `system df -v`. Best-effort: any
