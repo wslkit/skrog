@@ -252,3 +252,18 @@ func (execRunner) Start(ctx context.Context, name string, args ...string) (func(
 		<-stopped
 	}, nil
 }
+
+// Move moves a stopped distro's disk to dir (`wsl --manage <distro> --move`,
+// WSL 2.0+; correct across volumes from 3.1.0, microsoft/WSL#42487). WSL
+// creates dir, updates the distro's BasePath and leaves the old directory
+// empty. It refuses a dir that already holds an ext4.vhdx, and fails with
+// ERROR_SHARING_VIOLATION until the utility VM has released the disk, which
+// it does only once every distro has stopped. A failed move changes nothing.
+// Not part of the WSL interface: only relocate --fast uses it.
+func (l *Local) Move(ctx context.Context, distro, dir string) error {
+	if distro == "" || dir == "" {
+		return fmt.Errorf("wsl: Move needs a distro name and a directory")
+	}
+	_, err := l.run(ctx, "--manage", distro, "--move", dir)
+	return err
+}

@@ -511,6 +511,14 @@ Moves the engine's data directory to another drive:
   it would do and whether it would fit.
 - `archiveKept` appears with `--keep-archive`, or when the archive could not be
   removed, and names the file to delete by hand.
+- `method` is `"export"` (the export, checksum and import above) or `"move"`
+  (`--fast` moved the disk in place with `wsl --manage --move`). With `"move"`
+  there is no archive: `sha256` is absent, `movedBytes` is the disk's size, and
+  `needBytes` is one copy of the disk rather than two.
+- `fallbackReason` appears when `--fast` was given and could not move: WSL
+  older than 3.1.0, another distro running, or a move WSL refused or never
+  got the disk released for. The export path then ran (or, under
+  `--dry-run`, would run), and this says why.
 - Exit codes: `0` ok, `1` error, `2` usage, `3` not installed, `12` not enough
   space.
 

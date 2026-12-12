@@ -260,6 +260,34 @@ The archive lands on the **target** drive, not beside the current one. The
 reason to relocate is usually that the current drive is full, and staging there
 would fail exactly when it is needed.
 
+### `--fast`: move the disk itself (WSL 3.1+)
+
+```
+skrog relocate D:\skrog --fast --restart
+```
+
+`--fast` skips the archive: it stops the engine and runs `wsl --manage <distro>
+--move`, which moves `ext4.vhdx` and updates WSL's record of where the distro
+lives. Nothing is unregistered, so there is no point at which an archive is the
+only copy, and the target needs the disk's size free, not twice that.
+
+It has two conditions, and falls back to the export above, saying why, when
+either does not hold:
+
+- **WSL 3.1.0 or later.** Older releases have the command, but a disk moved to
+  another drive could be left with an ACL that WSL itself then could not open
+  ([microsoft/WSL#42487](https://github.com/microsoft/WSL/pull/42487)).
+- **No other distro running.** WSL refuses to move a disk the utility VM still
+  has open, and the VM keeps every disk open while any distro runs, the same
+  rule as for `compact`. With nothing else up it lets go about a minute after
+  the engine stops; `--fast` waits up to 90 s for that.
+
+A move WSL refuses changes nothing, so the fallback starts from the engine as it
+was. If WSL ever reports a move that left the distro neither where it was nor at
+the target, Skrog stops there and deletes nothing, and says which directories to
+check. `--dry-run --fast` shows which way it would go. The export stays the
+default: it works on every WSL and with other distros running.
+
 ### Space, and what it refuses
 
 The archive and the newly imported disk exist at the same time, so the target

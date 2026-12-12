@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/wslkit/skrog/internal/relocate"
 	"github.com/wslkit/skrog/internal/runner"
 	"github.com/wslkit/skrog/internal/skrogfile"
 	"github.com/wslkit/skrog/internal/snapshot"
@@ -370,5 +371,24 @@ func TestStatusLastStartErrorShape(t *testing.T) {
 	requireKeys(t, lse, "error", "code", "at", "attempts")
 	if m["engine"] != "idle" {
 		t.Errorf("engine = %v; a failing start must not change engine's value", m["engine"])
+	}
+}
+
+// #613: method is always there; fallbackReason only when --fast fell back.
+// The keys relocate had before are unchanged.
+func TestRelocateShape(t *testing.T) {
+	m := roundTrip(t, relocateJSON(relocate.Report{Distro: "skrog-engine", Method: relocate.MethodExport}))
+	requireKeys(t, m, "distro", "from", "to", "movedBytes", "needBytes", "freeBytes", "dryRun", "restarted", "method")
+	if m["method"] != "export" {
+		t.Errorf("method = %v", m["method"])
+	}
+	for _, k := range []string{"fallbackReason", "sha256", "archiveKept"} {
+		if _, ok := m[k]; ok {
+			t.Errorf("%q should be omitted when empty", k)
+		}
+	}
+	m = roundTrip(t, relocateJSON(relocate.Report{Method: relocate.MethodExport, FallbackReason: "Ubuntu is running"}))
+	if m["fallbackReason"] != "Ubuntu is running" {
+		t.Errorf("fallbackReason = %v", m["fallbackReason"])
 	}
 }
