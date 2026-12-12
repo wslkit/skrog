@@ -1381,7 +1381,13 @@ unit:
 		t.Fatal(err)
 	}
 	env := append(s.dockerEnv(), "DOCKER_HOST="+dockerHost)
-	out, err := runEnv(t, env, 10*time.Minute, bin, "--cwd", ws, "unit")
+	// Run from the workspace instead of passing --cwd: gitlab-ci-local 4.75
+	// refuses an absolute --cwd ("Please use relative path"), and the working
+	// directory is what every version reads by default (#612).
+	cmd := exec.Command(bin, "unit")
+	cmd.Env = env
+	cmd.Dir = ws
+	out, err := runBounded(cmd, 10*time.Minute, bin)
 	must(t, out, err, "gitlab-ci-local unit")
 	if !strings.Contains(out, "gitlab-ci-local-ok") {
 		t.Errorf("the job did not run its script:\n%s", out)
