@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/wslkit/skrog/internal/policy"
 	"github.com/wslkit/skrog/internal/remote"
 	"github.com/wslkit/skrog/internal/runner"
@@ -39,9 +41,23 @@ type statusJSON struct {
 	// supervisor is running: nothing is being served then, and naming a pipe
 	// would be a guess rather than a report.
 	Endpoint *endpointJSON `json:"endpoint,omitempty"`
+	// LastStartError is present only while the engine is failing to start
+	// (#609). Additive: engine keeps its documented values -- a failing
+	// engine still reads "idle" or "stopped" there -- and this says why it is
+	// not coming up, which a script switching on engine could not be told
+	// by a new value without breaking.
+	LastStartError *startErrorJSON `json:"lastStartError,omitempty"`
 	// Stats is present only with --stats (#179); the default shape is a pinned
 	// readiness-probe contract and does not change.
 	Stats *statsJSON `json:"stats,omitempty"`
+}
+
+// startErrorJSON is the supervisor's record of failing starts (#609).
+type startErrorJSON struct {
+	Error    string    `json:"error"`
+	Code     string    `json:"code,omitempty"` // WSL's error code, e.g. Wsl/Service/.../ERROR_LOGON_TYPE_NOT_GRANTED
+	At       time.Time `json:"at"`
+	Attempts int       `json:"attempts"`
 }
 
 // gpuJSON is GPU passthrough state (#83). visible and specInstalled are probed

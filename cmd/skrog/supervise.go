@@ -25,6 +25,7 @@ import (
 	"github.com/wslkit/skrog/internal/selfexe"
 	"github.com/wslkit/skrog/internal/supervise"
 	tgt "github.com/wslkit/skrog/internal/target"
+	"github.com/wslkit/skrog/internal/wsl"
 )
 
 // engineAdapter satisfies supervise.Engine with the provisioner's primitives.
@@ -930,6 +931,14 @@ discard exactly the reading worth having.
 			// docker command wakes it. Scripts get to tell this from broken.
 			st.Engine = "idle"
 		}
+		// Not running and the supervisor is failing to start it (#609): say
+		// why, beside whatever engine reads. Only while the user wants it up
+		// and it is not: a stale record must not contradict a running engine.
+		if st.Engine != "running" && st.Desired == string(supervise.DesiredRunning) {
+			if f := supervise.ReadStartFailure(opts.StateDir); f != nil {
+				st.LastStartError = &startErrorJSON{Error: f.Error, Code: f.Code, At: f.At, Attempts: f.Attempts}
+			}
+		}
 	}
 
 	// Statistics are opt-in and additive: the default shape is a pinned
@@ -959,8 +968,24 @@ discard exactly the reading worth having.
 	}
 	// The first line names what this install serves.
 	fmt.Printf("distro      %s\n", st.Distro)
+	engineLine := st.Engine
+	if f := st.LastStartError; f != nil {
+		why := f.Code
+		if why == "" {
+			why = firstLineOf(f.Error)
+		}
+		engineLine += fmt.Sprintf(" -- failing to start (%d attempt(s), last %s): %s",
+			f.Attempts, f.At.Local().Format("15:04:05"), why)
+	}
 	fmt.Printf("supervisor  %s\nengine      %s\ndesired     %s\n",
-		st.Supervisor, st.Engine, st.Desired)
+		st.Supervisor, engineLine, st.Desired)
+	if f := st.LastStartError; f != nil {
+		if r := wsl.Remedy(f.Code); r != "" {
+			fmt.Printf("            %s\n", r)
+		} else {
+			fmt.Println("            `skrog doctor` and supervisor.log in the state dir say more")
+		}
+	}
 	if st.Profile != "" {
 		fmt.Printf("profile     %s\n", st.Profile)
 	}
@@ -1171,4 +1196,13 @@ func transportName(d pipeproxy.Dialer) string {
 		return "socat"
 	}
 	return "unknown"
+}
+
+// firstLineOf is s up to its first line break, for a one-line summary of a
+// multi-line error such as a failed start that quotes dockerd's log.
+func firstLineOf(s string) string {
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
+		return s[:i]
+	}
+	return s
 }

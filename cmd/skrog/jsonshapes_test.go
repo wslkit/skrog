@@ -354,3 +354,21 @@ func TestStatusEndpointShape(t *testing.T) {
 		t.Error("reason should be omitted when there is none")
 	}
 }
+
+// #609: lastStartError is additive -- absent from the default shape, and with
+// its keys when present. engine keeps its documented values either way.
+func TestStatusLastStartErrorShape(t *testing.T) {
+	m := roundTrip(t, statusJSON{Engine: "idle"})
+	if _, ok := m["lastStartError"]; ok {
+		t.Error("lastStartError appears when starts are not failing")
+	}
+	m = roundTrip(t, statusJSON{Engine: "idle", LastStartError: &startErrorJSON{Error: "x", Code: "Wsl/Service/E", Attempts: 2}})
+	lse, ok := m["lastStartError"].(map[string]any)
+	if !ok {
+		t.Fatalf("lastStartError = %v", m["lastStartError"])
+	}
+	requireKeys(t, lse, "error", "code", "at", "attempts")
+	if m["engine"] != "idle" {
+		t.Errorf("engine = %v; a failing start must not change engine's value", m["engine"])
+	}
+}

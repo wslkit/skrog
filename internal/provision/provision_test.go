@@ -61,6 +61,9 @@ type fakeWSL struct {
 	engineVersionFile string
 	agentVersion      string // skrog-agent -version output
 	agentVersionErr   error  // the -version probe fails, as when WSL cannot run the distro
+	// execErr fails every Exec, as wsl.exe does when it cannot run the distro
+	// at all (#609).
+	execErr error
 
 	importErr error
 	statusErr error
@@ -133,6 +136,9 @@ func (f *fakeWSL) Exec(_ context.Context, _, _ string, args ...string) (string, 
 	defer f.mu.Unlock()
 	f.execs = append(f.execs, args)
 	f.order = append(f.order, "exec: "+strings.Join(args, " "))
+	if f.execErr != nil {
+		return "", f.execErr
+	}
 	if f.delayExecContaining != "" && strings.Contains(strings.Join(args, " "), f.delayExecContaining) {
 		// Released while sleeping: a real wsl round trip does not hold a
 		// lock, and holding one here would serialize the very overlap under
@@ -1107,4 +1113,45 @@ func foreignPlatform(t *testing.T) string {
 	}
 	t.Skip("no foreign architecture is supported on this host")
 	return ""
+}
+
+// #609: when WSL cannot create its VM, every exec fails with a CreateVm code.
+// The start used to carry on through each prelaunch step and then wait out the
+// whole socket timeout for a dockerd that could never launch, so a docker
+// command hung ~70 s before failing. It now stops at the first exec, says why,
+// and never launches dockerd.
+func TestStartEngineStopsWhenWSLCannotCreateTheVM(t *testing.T) {
+	w := healthyWSL()
+	w.execErr = &wsl.ExecError{
+		Args:   []string{"-d", provision.DefaultDistro, "--exec", "sh"},
+		Err:    errors.New("exit status 0xffffffff"),
+		Output: "Logon failure: the user has not been granted the requested logon type at this computer.\nError code: Wsl/Service/CreateInstance/CreateVm/HCS/ERROR_LOGON_TYPE_NOT_GRANTED\n",
+		Code:   "Wsl/Service/CreateInstance/CreateVm/HCS/ERROR_LOGON_TYPE_NOT_GRANTED",
+	}
+	p := &provision.Provisioner{WSL: w, Logger: quietLogger()}
+	opts := provision.Options{StateDir: t.TempDir(), StartTimeout: 30 * time.Second}
+
+	began := time.Now()
+	err := p.StartEngine(context.Background(), opts)
+	if err == nil {
+		t.Fatal("StartEngine succeeded with WSL unable to create its VM")
+	}
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("took %s: waited for the socket instead of stopping", took)
+	}
+	if got := wsl.ErrorCode(err); got != w.execErr.(*wsl.ExecError).Code {
+		t.Errorf("error code = %q, want it carried through: %v", got, err)
+	}
+	if len(w.started) != 0 {
+		t.Errorf("dockerd was launched anyway: %v", w.started)
+	}
+}
+
+// An exec that fails for an ordinary reason must not be read as WSL being
+// unable to run the distro: the engine still has to come up without its proxy
+// config rather than not at all.
+func TestOrdinaryExecFailureIsNotCannotRun(t *testing.T) {
+	if wsl.CannotRun(wsl.ErrorCode(errors.New("cp: can't create '/etc/skrog/network.env': Read-only file system"))) {
+		t.Fatal("an ordinary exec failure was classified as WSL being unable to run the distro")
+	}
 }

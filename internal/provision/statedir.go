@@ -53,6 +53,7 @@ var stateEntries = map[string]stateClass{
 	"endpoint.json":         stateRemove,
 	"remote-serve.json":     stateRemove,
 	"supervisor-stats.json": stateRemove,
+	"start-failure.json":    stateRemove,
 	"supervisor.lock":       stateRemove,
 	"last-prune":            stateRemove,
 	// Logs of an engine that no longer exists.

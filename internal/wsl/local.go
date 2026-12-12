@@ -48,11 +48,9 @@ func (l *Local) run(ctx context.Context, args ...string) (string, error) {
 	text := decodeOutput(out)
 	if err != nil {
 		// wsl.exe puts the useful part in its output, not the exit status.
-		if text != "" {
-			return text, fmt.Errorf("wsl %s: %w: %s",
-				strings.Join(args, " "), err, firstLine(text))
-		}
-		return text, fmt.Errorf("wsl %s: %w", strings.Join(args, " "), err)
+		// ExecError keeps the message this used to build and adds the
+		// error code, for callers that have to recognize a failure (#609).
+		return text, &ExecError{Args: args, Err: err, Output: text, Code: errorCodeIn(text)}
 	}
 	return text, nil
 }
