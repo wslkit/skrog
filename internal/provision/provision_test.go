@@ -558,6 +558,111 @@ func TestUninstallPrefersManifestOverOptions(t *testing.T) {
 	}
 }
 
+// #610: a state dir with no manifest named no distro, and uninstall used to
+// fall back to skrog-engine by name -- the e2e suite's cleanup took a
+// developer's real engine that way. The default name is now removed only when
+// its disk is this state dir's data dir.
+func TestUninstallWithoutManifestRefusesAnotherInstallsDistro(t *testing.T) {
+	w := healthyWSL()
+	w.distros = []wsl.Distro{{Name: provision.DefaultDistro, State: "Stopped", Version: 2}}
+	asked := ""
+	p := &provision.Provisioner{WSL: w, Logger: quietLogger(),
+		DistroBasePath: func(d string) (string, error) {
+			asked = d
+			return `C:\Users\someone\AppData\Local\Skrog\distro`, nil
+		}}
+	opts := testOptions(t, "", "") // fresh state dir: no manifest
+
+	err := p.Uninstall(context.Background(), opts)
+	var foreign *provision.ForeignDistroError
+	if !errors.As(err, &foreign) {
+		t.Fatalf("Uninstall err = %v, want a ForeignDistroError", err)
+	}
+	if asked != provision.DefaultDistro {
+		t.Errorf("BasePath asked for %q, want %q", asked, provision.DefaultDistro)
+	}
+	if len(w.unregistered) != 0 || len(w.terminated) != 0 || len(w.execs) != 0 {
+		t.Errorf("touched the distro: unregistered=%v terminated=%v execs=%v",
+			w.unregistered, w.terminated, w.execs)
+	}
+	for _, want := range []string{"--distro " + provision.DefaultDistro, `C:\Users\someone\AppData\Local\Skrog\distro`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error does not mention %q: %v", want, err)
+		}
+	}
+}
+
+func TestUninstallWithoutManifestRefusesWhenBasePathUnknown(t *testing.T) {
+	w := healthyWSL()
+	w.distros = []wsl.Distro{{Name: provision.DefaultDistro, State: "Stopped", Version: 2}}
+	p := &provision.Provisioner{WSL: w, Logger: quietLogger(),
+		DistroBasePath: func(string) (string, error) { return "", errors.New("registry unreadable") }}
+
+	err := p.Uninstall(context.Background(), testOptions(t, "", ""))
+	var foreign *provision.ForeignDistroError
+	if !errors.As(err, &foreign) || len(w.unregistered) != 0 {
+		t.Fatalf("err = %v, unregistered = %v; want a refusal and nothing unregistered", err, w.unregistered)
+	}
+}
+
+// What the fallback is still for: an install interrupted after the import but
+// before the manifest was written. Its disk is in this state dir's data dir,
+// as WSL records it (with the \\?\ prefix, in another case).
+func TestUninstallWithoutManifestRemovesThisStateDirsHalfInstall(t *testing.T) {
+	w := healthyWSL()
+	w.distros = []wsl.Distro{{Name: provision.DefaultDistro, State: "Stopped", Version: 2}}
+	opts := testOptions(t, "", "")
+	p := &provision.Provisioner{WSL: w, Logger: quietLogger(),
+		DistroBasePath: func(string) (string, error) {
+			return `\\?\` + strings.ToUpper(opts.DataDir) + string(filepath.Separator), nil
+		}}
+
+	if err := p.Uninstall(context.Background(), opts); err != nil {
+		t.Fatalf("Uninstall: %v", err)
+	}
+	if len(w.unregistered) != 1 || w.unregistered[0] != provision.DefaultDistro {
+		t.Errorf("unregistered = %v, want [%s]", w.unregistered, provision.DefaultDistro)
+	}
+}
+
+func TestUninstallExplicitDistroNeedsNoBasePath(t *testing.T) {
+	w := healthyWSL()
+	w.distros = []wsl.Distro{{Name: "skrog-other", State: "Stopped", Version: 2}}
+	p := &provision.Provisioner{WSL: w, Logger: quietLogger(),
+		DistroBasePath: func(string) (string, error) {
+			t.Error("an explicit --distro must not need the BasePath check")
+			return "", errors.New("unexpected")
+		}}
+	opts := testOptions(t, "", "")
+	opts.Distro = "skrog-other"
+
+	if err := p.Uninstall(context.Background(), opts); err != nil {
+		t.Fatalf("Uninstall: %v", err)
+	}
+	if len(w.unregistered) != 1 || w.unregistered[0] != "skrog-other" {
+		t.Errorf("unregistered = %v, want [skrog-other]", w.unregistered)
+	}
+}
+
+func TestUninstallTargetReportsItsSource(t *testing.T) {
+	url, sum := rootfsServer(t, []byte("rootfs"))
+	w := healthyWSL()
+	p := &provision.Provisioner{WSL: w, Logger: quietLogger()}
+	opts := testOptions(t, url, sum)
+
+	tgt, err := p.UninstallTarget(context.Background(), opts)
+	if err != nil || tgt.Source != provision.FromDefault {
+		t.Fatalf("before install: %+v, %v; want source default, no error (nothing registered)", tgt, err)
+	}
+	if _, err := p.Install(context.Background(), opts); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	tgt, err = p.UninstallTarget(context.Background(), opts)
+	if err != nil || tgt.Source != provision.FromManifest || tgt.Distro != provision.DefaultDistro {
+		t.Fatalf("after install: %+v, %v; want the manifest's distro", tgt, err)
+	}
+}
+
 func TestFetchRootfsSurfacesHTTPErrors(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "gone", http.StatusNotFound)

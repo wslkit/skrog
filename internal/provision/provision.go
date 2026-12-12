@@ -220,6 +220,10 @@ type Provisioner struct {
 	Fetcher Fetcher
 	// Logger receives progress. Defaults to slog.Default().
 	Logger *slog.Logger
+	// DistroBasePath reports the folder WSL keeps a distro's disk in. Defaults
+	// to wsl.DistroBasePath; tests replace it. Uninstall uses it to prove a
+	// distro it found by default name is its own (#610).
+	DistroBasePath func(distro string) (string, error)
 
 	// defaultWSL is the backend built on first use and reused thereafter.
 	//
@@ -1122,18 +1126,13 @@ func (p *Provisioner) engineRunning(ctx context.Context, opts Options) (bool, er
 // so a missing distro or absent state directory is not an error. Errors are
 // collected and reported together.
 func (p *Provisioner) Uninstall(ctx context.Context, opts Options) error {
-	opts = opts.withDefaults()
-
-	// A recorded manifest is more trustworthy than the caller's options: it says
-	// where this install actually put things.
-	if m, err := p.ReadManifest(opts); err == nil {
-		if m.Distro != "" {
-			opts.Distro = m.Distro
-		}
-		if m.DataDir != "" {
-			opts.DataDir = m.DataDir
-		}
+	target, err := p.UninstallTarget(ctx, opts)
+	if err != nil {
+		// Refused before touching anything: the distro is not provably ours.
+		return err
 	}
+	opts = opts.withDefaults()
+	opts.Distro, opts.DataDir = target.Distro, target.DataDir
 
 	// Kernel-wide state Skrog registered, removed while there is still a
 	// distro to run the removal in (#462). "Nothing left behind" has to
@@ -1189,6 +1188,115 @@ func (p *Provisioner) Uninstall(ctx context.Context, opts Options) error {
 		return fmt.Errorf("uninstall completed with errors: %w", errsJoin(errs))
 	}
 	return nil
+}
+
+// UninstallSource says how an uninstall chose the distro it removes.
+type UninstallSource string
+
+const (
+	// FromManifest: the install's own record named it.
+	FromManifest UninstallSource = "manifest"
+	// FromFlag: the caller named it explicitly (--distro, or a named engine).
+	FromFlag UninstallSource = "flag"
+	// FromDefault: nothing named it; the default name was checked against
+	// where its disk lives.
+	FromDefault UninstallSource = "default"
+)
+
+// UninstallTarget is what an uninstall of a set of Options would remove.
+type UninstallTarget struct {
+	Distro  string
+	DataDir string
+	Source  UninstallSource
+}
+
+// ForeignDistroError refuses an uninstall that would otherwise unregister a
+// distro found only by the default name, whose disk is not where this state
+// directory would have put it: another install's engine (#610).
+type ForeignDistroError struct {
+	Distro   string
+	BasePath string // empty when it could not be read
+	DataDir  string
+	StateDir string
+	Cause    error // why BasePath is empty, if it is
+}
+
+func (e *ForeignDistroError) Error() string {
+	where := e.BasePath
+	if where == "" {
+		where = fmt.Sprintf("unknown (%v)", e.Cause)
+	}
+	return fmt.Sprintf("no install is recorded in %s, and the distro %s is not this state directory's: "+
+		"its disk is in %s, not %s. Refusing to unregister it; pass --distro %s to remove it by name",
+		e.StateDir, e.Distro, where, e.DataDir, e.Distro)
+}
+
+// UninstallTarget resolves the distro and data directory an uninstall would
+// remove, and refuses when the only reason to pick a distro is its name.
+//
+// The manifest names the distro when there is one. An explicit opts.Distro is
+// honoured as given. Otherwise the default name is a guess, and until #610 the
+// guess was acted on: `uninstall --state-dir <a dir with no manifest>` -- an
+// interrupted install, or the e2e suite's cleanup after its own uninstall --
+// unregistered whatever distro was called skrog-engine, which on a developer's
+// machine is their real engine. The guess is now kept only when that distro's
+// disk is in the data directory this uninstall would use, which is true of a
+// half-finished install of this state dir (import precedes the manifest) and
+// of no other install.
+func (p *Provisioner) UninstallTarget(ctx context.Context, opts Options) (UninstallTarget, error) {
+	explicit := opts.Distro != ""
+	opts = opts.withDefaults()
+	t := UninstallTarget{Distro: opts.Distro, DataDir: opts.DataDir, Source: FromDefault}
+
+	if m, err := p.ReadManifest(opts); err == nil && m.Distro != "" {
+		t.Distro, t.Source = m.Distro, FromManifest
+		if m.DataDir != "" {
+			t.DataDir = m.DataDir
+		}
+		return t, nil
+	}
+	if explicit {
+		t.Source = FromFlag
+		return t, nil
+	}
+
+	// Only a registered distro can be destroyed; an absent one leaves nothing
+	// to prove, and the state-dir cleanup goes ahead as it always has.
+	distros, err := p.wsl().List(ctx)
+	if err != nil {
+		return t, nil // Uninstall reports the listing error and unregisters nothing.
+	}
+	registered := false
+	for _, d := range distros {
+		if strings.EqualFold(d.Name, t.Distro) {
+			registered = true
+		}
+	}
+	if !registered {
+		return t, nil
+	}
+
+	basePath := p.DistroBasePath
+	if basePath == nil {
+		basePath = wsl.DistroBasePath
+	}
+	bp, err := basePath(t.Distro)
+	if err == nil && samePath(bp, t.DataDir) {
+		return t, nil
+	}
+	return t, &ForeignDistroError{
+		Distro: t.Distro, BasePath: bp, DataDir: t.DataDir, StateDir: opts.StateDir, Cause: err,
+	}
+}
+
+// samePath compares two Windows directory paths the way the filesystem does:
+// case-insensitively, ignoring a trailing separator and the \\?\ prefix.
+func samePath(a, b string) bool {
+	norm := func(s string) string {
+		s = strings.TrimPrefix(s, `\\?\`)
+		return filepath.Clean(s)
+	}
+	return strings.EqualFold(norm(a), norm(b))
 }
 
 func errsJoin(errs []error) error {

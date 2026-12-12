@@ -327,10 +327,15 @@ Named engines (`+"`skrog target create`"+`) under the same state directory are
 removed too, and the prompt lists them. To remove just one, use
 `+"`skrog target remove <name>`"+`.
 
-Exit codes: 0 ok, %d error.
+The distro to remove comes from the install manifest. With no manifest, an
+explicit --distro is removed as named; otherwise skrog-engine is removed only
+if its disk is in this state directory, so uninstalling one --state-dir can
+never take another install's engine.
+
+Exit codes: 0 ok, %d error, %d refused (the distro is not this install's).
 
 flags:
-`, exitError)
+`, exitError, exitUsage)
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -360,12 +365,16 @@ flags:
 	// Say what will actually be destroyed, using the recorded manifest rather
 	// than a guess, before asking.
 	ownManifest, _ := p.ReadManifest(opts)
-	target := opts.Distro
-	if ownManifest != nil && ownManifest.Distro != "" {
-		target = ownManifest.Distro
-	} else if target == "" {
-		target = provision.DefaultDistro
+	// And refuse here, before the prompt and before anything below is
+	// removed, if the distro is only a guess by name that is not this state
+	// dir's (#610). Uninstall enforces it again, but by then the named
+	// engines, autostart entry and context would already be gone.
+	resolved, err := p.UninstallTarget(context.Background(), opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
+		return exitUsage
 	}
+	target := resolved.Distro
 
 	if !*yes {
 		fmt.Printf("This will unregister the WSL distro %q and delete all images, "+

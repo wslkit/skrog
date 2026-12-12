@@ -14,6 +14,17 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`skrog uninstall` no longer removes another install's engine** (#610). With no install
+  manifest in the state directory and no `--distro`, it used to fall back to the default
+  name and unregister whatever distro was called `skrog-engine`, deleting its images,
+  containers and volumes. `uninstall --state-dir <another dir>` could therefore take the
+  machine's real engine, and the e2e suite's cleanup did, on any developer machine with a
+  real install. Now it removes `skrog-engine` only if WSL keeps that distro's disk in this
+  state directory, which is still true of an install interrupted before its manifest was
+  written. Otherwise it refuses with exit code 2 and says where the disk is;
+  `--distro skrog-engine` removes it by name. The e2e suite now always names its own
+  distro, and it fails if any distro registered before the run is missing afterwards.
+
 - **`skrog migrate` skips anonymous volumes, as its help always said** (#607). It used to
   copy them too. Volumes that dockerd labels `com.docker.volume.anonymous` belong to
   specific containers, and containers do not migrate, so on the Skrog engine nothing would

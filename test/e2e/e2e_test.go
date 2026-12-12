@@ -61,6 +61,13 @@ type state struct {
 	// empty when it has none. The suite installs beside a real install and
 	// shares that one global context with it (#217).
 	skrogCtxBefore string
+	// distrosBefore is every WSL distro registered before the suite ran. All
+	// of them must still be there afterwards: the suite's cleanup once
+	// unregistered the developer's real skrog-engine (#610).
+	distrosBefore []string
+	// uninstalled is set once the Uninstall stage has removed the suite's
+	// install, so the cleanup does not uninstall a second time.
+	uninstalled bool
 }
 
 // TestAcceptance is one ordered scenario, not independent tests: install must
@@ -143,7 +150,12 @@ func TestAcceptance(t *testing.T) {
 	}
 
 	// Teardown runs even on failure, so a broken run does not strand a distro.
-	t.Cleanup(func() { forceCleanup(s) })
+	// The check after it covers the teardown itself, which is what took a
+	// real engine in #610.
+	t.Cleanup(func() {
+		forceCleanup(s)
+		checkDistrosIntact(t, s)
+	})
 
 	for _, st := range stages {
 		if !t.Run(st.name, func(t *testing.T) { st.fn(t, s) }) {
@@ -260,12 +272,52 @@ func wslProcCount(t *testing.T) int {
 	return len(strings.Split(out, "\n"))
 }
 
+// wslDistros lists the registered distro names. wsl.exe writes UTF-16LE; the
+// NULs are dropped as elsewhere in the suite.
+func wslDistros(t *testing.T) []string {
+	t.Helper()
+	out, err := run(t, 30*time.Second, "wsl.exe", "--list", "--quiet")
+	if err != nil {
+		// No distros at all makes wsl.exe exit non-zero on some builds.
+		return nil
+	}
+	var names []string
+	for _, l := range strings.Split(strings.ReplaceAll(out, "\x00", ""), "\n") {
+		if n := strings.TrimSpace(l); n != "" {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+// checkDistrosIntact fails the run if a distro that was registered before the
+// suite is gone after it. The suite only ever owns skrog-e2e-suite and its
+// named engine; anything else disappearing is the suite destroying someone's
+// data (#610), and has to be loud.
+func checkDistrosIntact(t *testing.T, s *state) {
+	t.Helper()
+	if s.distrosBefore == nil {
+		return
+	}
+	after := map[string]bool{}
+	for _, n := range wslDistros(t) {
+		after[strings.ToLower(n)] = true
+	}
+	for _, n := range s.distrosBefore {
+		if !after[strings.ToLower(n)] {
+			t.Errorf("the distro %q was registered before the suite and is gone after it", n)
+		}
+	}
+}
+
 func stageBaselines(t *testing.T, s *state) {
 	if out, err := run(t, 30*time.Second, s.docker, "--version"); err != nil {
 		t.Skipf("no docker CLI on PATH (%v: %s); the suite drives the engine through it", err, out)
 	}
 	s.wslProcsBefore = wslProcCount(t)
 	t.Logf("wsl.exe baseline: %d", s.wslProcsBefore)
+	s.distrosBefore = wslDistros(t)
+	t.Logf("distros before the suite: %v", s.distrosBefore)
 
 	// The `skrog` docker context is a single global object, and this suite
 	// installs beside whatever is already on the machine. Recording where it
@@ -2003,8 +2055,9 @@ func stageUninstall(t *testing.T, s *state) {
 	}
 	keepLogs(s)
 
-	out, err := run(t, 5*time.Minute, s.skrog, "uninstall", "--state-dir", s.stateDir, "--yes")
+	out, err := run(t, 5*time.Minute, s.skrog, "uninstall", "--state-dir", s.stateDir, "--distro", distro, "--yes")
 	must(t, out, err, "skrog uninstall")
+	s.uninstalled = true
 }
 
 func stageClean(t *testing.T, s *state) {
@@ -2142,8 +2195,11 @@ func forceCleanup(s *state) {
 		s.proxyLog.Close()
 	}
 	keepLogs(s)
-	if s.skrog != "" && s.stateDir != "" {
-		exec.Command(s.skrog, "uninstall", "--state-dir", s.stateDir, "--yes").Run()
+	// Always by name: with no manifest in the suite's state dir (an install
+	// that failed early, or after the Uninstall stage) a bare uninstall used
+	// to fall back to skrog-engine -- the developer's real engine (#610).
+	if s.skrog != "" && s.stateDir != "" && !s.uninstalled {
+		exec.Command(s.skrog, "uninstall", "--state-dir", s.stateDir, "--distro", distro, "--yes").Run()
 	}
 	exec.Command("wsl.exe", "--unregister", distro).Run()
 	// The per-workspace engine stageTargets creates (#539), should that stage
