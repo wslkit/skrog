@@ -60,6 +60,7 @@ type fakeWSL struct {
 
 	engineVersionFile string
 	agentVersion      string // skrog-agent -version output
+	agentVersionErr   error  // the -version probe fails, as when WSL cannot run the distro
 
 	importErr error
 	statusErr error
@@ -160,7 +161,7 @@ func (f *fakeWSL) Exec(_ context.Context, _, _ string, args ...string) (string, 
 		return "", errors.New("exit status 1")
 	}
 	if len(args) >= 3 && args[0] == "sh" && strings.Contains(args[2], "skrog-agent -version") {
-		return f.agentVersion, nil
+		return f.agentVersion, f.agentVersionErr
 	}
 	if len(args) >= 3 && args[0] == "sh" && strings.Contains(args[2], "agent-secret") {
 		return "deadbeefsecret", nil
@@ -915,6 +916,42 @@ func TestEnsureAgentSecretGatedOnAgentVersion(t *testing.T) {
 		if got != tc.wantSecret {
 			t.Errorf("agent %q: host secret present=%v, want %v", tc.version, got, tc.wantSecret)
 		}
+	}
+}
+
+// #611: a probe that did not run is not evidence of an old agent. When WSL
+// could not start the distro, the secret was deleted, and the next supervisor
+// stayed on socat until it was restarted. Only a probe that ran and found no
+// /2 agent may remove it.
+func TestEnsureAgentSecretKeptWhenTheProbeFails(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		version  string
+		probeErr error
+		wantKept bool
+	}{
+		{"probe failed", "", errors.New("Wsl/Service/CreateInstance/CreateVm/HCS/ERROR_LOGON_TYPE_NOT_GRANTED"), true},
+		{"ran, no agent", "", nil, false},
+		{"ran, /1 agent", "skrog-agent/1", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := bootedWSL()
+			w.agentVersion, w.agentVersionErr = tc.version, tc.probeErr
+			p := &provision.Provisioner{WSL: w, Logger: quietLogger()}
+			dir := t.TempDir()
+			path := provision.AgentSecretPath(dir)
+			if err := os.WriteFile(path, []byte("existingsecret\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			p.EnsureAgentSecretForTest(context.Background(), provision.Options{Distro: provision.DefaultDistro, StateDir: dir})
+
+			b, err := os.ReadFile(path)
+			kept := err == nil && strings.TrimSpace(string(b)) == "existingsecret"
+			if kept != tc.wantKept {
+				t.Errorf("secret kept = %v, want %v (read: %q, %v)", kept, tc.wantKept, b, err)
+			}
+		})
 	}
 }
 

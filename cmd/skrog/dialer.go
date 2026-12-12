@@ -3,7 +3,6 @@ package main
 import (
 	"log/slog"
 	"os"
-	"strings"
 
 	"github.com/wslkit/skrog/internal/pipeproxy"
 	"github.com/wslkit/skrog/internal/provision"
@@ -20,6 +19,9 @@ import (
 // a stranger. Absent (an install that predates auth), the handshake is the
 // pre-#81 identity-only form.
 //
+// The dialer reads the secret file on each dial rather than once here: the
+// engine start that writes it can come after this dialer is built (#611).
+//
 // SKROG_NO_VSOCK=1 pins the socat path, as the support lever for a machine
 // where the fast path misbehaves.
 func engineDialer(distro, socketPath, stateDir string, log *slog.Logger) pipeproxy.Dialer {
@@ -28,14 +30,12 @@ func engineDialer(distro, socketPath, stateDir string, log *slog.Logger) pipepro
 		log.Info("vsock transport disabled by SKROG_NO_VSOCK")
 		return socat
 	}
-	secret := ""
+	vsock := &pipeproxy.VsockDialer{}
 	if stateDir != "" {
-		if b, err := os.ReadFile(provision.AgentSecretPath(stateDir)); err == nil {
-			secret = strings.TrimSpace(string(b))
-		}
+		vsock.SecretFile = provision.AgentSecretPath(stateDir)
 	}
 	return &pipeproxy.FallbackDialer{
-		Primary:   &pipeproxy.VsockDialer{Secret: secret},
+		Primary:   vsock,
 		Secondary: socat,
 		Logger:    log,
 	}

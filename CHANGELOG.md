@@ -25,6 +25,15 @@ useful than saying where the real one is.
   `--distro skrog-engine` removes it by name. The e2e suite now always names its own
   distro, and it fails if any distro registered before the run is missing afterwards.
 
+- **A failed engine start no longer costs the fast path** (#611). When WSL could not run
+  the engine distro at all (for example `HCS/ERROR_LOGON_TYPE_NOT_GRANTED` until a
+  reboot), the start took the failed agent-version probe for an old agent and deleted the
+  host copy of the agent secret. The next supervisor read no secret, refused the agent's
+  authenticated handshake, and sent every connection through socat until it was
+  restarted: about 100 ms more on every docker command (177 ms against 77 ms, measured).
+  A probe that does not run now leaves the secret alone, and the bridge reads the secret
+  on each connection, so one written after the supervisor started takes effect at once.
+
 - **`skrog migrate` skips anonymous volumes, as its help always said** (#607). It used to
   copy them too. Volumes that dockerd labels `com.docker.volume.anonymous` belong to
   specific containers, and containers do not migrate, so on the Skrog engine nothing would
