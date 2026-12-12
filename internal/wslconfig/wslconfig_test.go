@@ -475,3 +475,11 @@ func TestGetInReadsANamedSection(t *testing.T) {
 		t.Error("found a key in a section it is not in")
 	}
 }
+
+func TestKeepsDistrosAlive(t *testing.T) {
+	for v, want := range map[string]bool{"-1": true, "-1000": true, " -1 ": true, "0": false, "15000": false, "": false, "off": false} {
+		if got := wslconfig.KeepsDistrosAlive(v); got != want {
+			t.Errorf("KeepsDistrosAlive(%q) = %v, want %v", v, got, want)
+		}
+	}
+}

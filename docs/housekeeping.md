@@ -170,6 +170,16 @@ It tells by trying the compaction itself, because on WSL 3.0 opening the disk
 succeeds while the VM still holds it
 ([#560](https://github.com/wslkit/skrog/issues/560)).
 
+**"Keep WSL VM alive"**, an option in the WSL settings app from WSL 3.1, sets
+`instanceIdleTimeout=-1` under `[general]` in `~/.wslconfig`. WSL then never
+stops a distro just because it is idle, so a distro you finished with an hour ago
+is still running and still holding the disk. `compact`'s refusal says so when
+the option is on; `wsl --terminate <name>` the distros it names. Once every
+distro has stopped, the VM still releases the disk on its idle timer, so the
+wait above is unchanged. With the option on, Skrog's idle stop is the only
+thing that stops the engine's distro and gives its memory back to Windows;
+`skrog doctor` notes the setting under the VM-sizing check.
+
 ### What the numbers mean
 
 `reclaimedBytes` — the difference in the file's **size on disk** — is the only

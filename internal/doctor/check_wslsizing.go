@@ -2,7 +2,6 @@ package doctor
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/wslkit/skrog/internal/wslconfig"
@@ -142,7 +141,7 @@ func wslBehaviourNotes(s WSLSizingInfo) []string {
 			"    host memory and allocation latency. If the engine's RAM use on Windows",
 			"    looks higher than its own numbers, this is the first thing to turn off.")
 	}
-	if v, err := strconv.Atoi(strings.TrimSpace(s.InstanceIdleTimeout)); err == nil && v < 0 {
+	if wslconfig.KeepsDistrosAlive(s.InstanceIdleTimeout) {
 		notes = append(notes,
 			"  general.instanceIdleTimeout="+strings.TrimSpace(s.InstanceIdleTimeout)+
 				" (\"Keep WSL VM alive\"): your distros never stop on",

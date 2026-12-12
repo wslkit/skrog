@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/wslkit/skrog/internal/provision"
 	"github.com/wslkit/skrog/internal/supervise"
 	"github.com/wslkit/skrog/internal/wsl"
+	"github.com/wslkit/skrog/internal/wslconfig"
 )
 
 // exitHeld is the exit code for "something is holding the disk" — its own code
@@ -212,6 +214,7 @@ func reportCompactError(err error, rep compact.Report, asJSON, leftDown bool) in
 			fmt.Fprintln(os.Stderr, "  The WSL utility VM keeps every disk open while any distro runs, so the")
 			fmt.Fprintln(os.Stderr, "  disk cannot be released while those are up. Stop them and re-run;")
 			fmt.Fprintln(os.Stderr, "  Skrog will not stop distros it does not own.")
+			keepAliveHint(os.Stderr, wslconfig.InstanceIdleTimeout())
 			engineIsDown()
 		}
 		return exitHeld
@@ -243,6 +246,7 @@ func printCompactReport(rep compact.Report) {
 			fmt.Printf("\nbut it would refuse: %s %s running, and WSL keeps every disk open while\n",
 				joinList(rep.Holders), plural(len(rep.Holders), "is", "are"))
 			fmt.Println("any distro does. Stop them first; Skrog will not stop distros it does not own.")
+			keepAliveHint(os.Stdout, wslconfig.InstanceIdleTimeout())
 		}
 		return
 	}
@@ -309,4 +313,16 @@ func plural(n int, one, many string) string {
 		return one
 	}
 	return many
+}
+
+// keepAliveHint adds, when "Keep WSL VM alive" is on, why the distros holding
+// the disk will not go away by waiting (#613): WSL then never idle-stops a
+// distro. Given the instanceIdleTimeout value so a test need not write the
+// real ~/.wslconfig.
+func keepAliveHint(w io.Writer, instanceIdleTimeout string) {
+	if !wslconfig.KeepsDistrosAlive(instanceIdleTimeout) {
+		return
+	}
+	fmt.Fprintln(w, "  \"Keep WSL VM alive\" is on (instanceIdleTimeout in ~/.wslconfig), so they")
+	fmt.Fprintln(w, "  will not stop on their own: `wsl --terminate <name>` each one.")
 }

@@ -440,3 +440,28 @@ func SortedKeys(m map[string]string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// KeepsDistrosAlive reports whether a `[general] instanceIdleTimeout` value
+// stops WSL from ever idle-terminating a distro (#613). The WSL settings
+// app's "Keep WSL VM alive" option writes -1; WSL treats any negative value
+// the same way. Once every distro has stopped, the VM still goes idle on
+// vmIdleTimeout as usual.
+func KeepsDistrosAlive(instanceIdleTimeout string) bool {
+	v, err := strconv.Atoi(strings.TrimSpace(instanceIdleTimeout))
+	return err == nil && v < 0
+}
+
+// InstanceIdleTimeout reads `[general] instanceIdleTimeout` from the global
+// ~/.wslconfig, or "" when it is not set or the file cannot be read.
+func InstanceIdleTimeout() string {
+	p, err := Path()
+	if err != nil {
+		return ""
+	}
+	f, err := Load(p)
+	if err != nil {
+		return ""
+	}
+	v, _ := f.GetIn("general", "instanceIdleTimeout")
+	return v
+}
