@@ -114,6 +114,15 @@ var Guarded = []string{
 	"Mounts",
 	"Source",
 	"Type",
+	// deny-host-namespaces (#581). They were read with an exact-key lookup,
+	// and missing here, so a body could spell one twice and have the gate and
+	// dockerd read different values.
+	"NetworkMode",
+	"PidMode",
+	"IpcMode",
+	"UTSMode",
+	"UsernsMode",
+	"CgroupnsMode",
 }
 
 func guarded(folded string) bool {

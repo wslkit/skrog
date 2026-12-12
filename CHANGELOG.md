@@ -12,6 +12,19 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Security
+
+- **`deny-privileged` now judges `docker exec --privileged`** (#581). It was judged only
+  when a container was created, so an exec into a container the rule had allowed could
+  still run a process with every capability and no seccomp filter.
+
+- **`deny-host-namespaces` now refuses `--userns=host` and `--cgroupns=host`**, and reads
+  its fields the way dockerd does (#581). The user and cgroup namespaces were missing
+  from the rule, and the fields were matched by exact key, so a body written
+  `{"hostconfig":{"networkmode":"host"}}`, which dockerd reads as host networking, passed.
+  A body that spells one of these fields twice is now refused, as the other judged fields
+  already were.
+
 ## [0.14.0] — 2026-12-12
 
 Prepared against WSL 3.1.0. When WSL cannot start the engine, docker commands fail in a

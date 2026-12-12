@@ -232,6 +232,19 @@ func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, g
 			}
 		}
 
+		if isExecCreate(req) && gate != nil {
+			denied, err := judgeExecCreate(req, gate)
+			switch {
+			case denied != nil:
+				observe(audit, reqStart, req, http.StatusForbidden, denied)
+				trace("DENY %s %s: %v", req.Method, req.URL.Path, denied)
+				return writeError(client, http.StatusForbidden, denied)
+			case err != nil:
+				observe(audit, reqStart, req, http.StatusBadRequest, err)
+				return writeError(client, http.StatusBadRequest, err)
+			}
+		}
+
 		if isContainerCreate(req) {
 			denied, err := rewriteCreateBody(req, gate, prov)
 			switch {
@@ -520,13 +533,51 @@ type VolumeGate interface {
 // against the allowlist.
 func judgeVolumeCreate(req *http.Request, gate Gate) (denied, err error) {
 	vg, ok := gate.(VolumeGate)
-	if !ok || req.Body == nil {
+	if !ok {
+		return nil, nil
+	}
+	return judgeBody(req, "volume create", vg.DenyVolumeCreate)
+}
+
+// execCreatePath matches POST /containers/{id}/exec (#581). The id is a name
+// or an ID, so anything but a separator.
+var execCreatePath = regexp.MustCompile(`^(/v[0-9.]+)?/containers/[^/]+/exec$`)
+
+func isExecCreate(req *http.Request) bool {
+	return req.Method == http.MethodPost && execCreatePath.MatchString(req.URL.Path)
+}
+
+// ExecGate judges exec creation (#581).
+//
+// Separate from Gate for the reason VolumeGate is: a different body, and a
+// gate that does not implement it leaves exec unjudged, which is what every
+// gate did before #581.
+type ExecGate interface {
+	// DenyExec judges a POST /containers/{id}/exec body. `docker exec
+	// --privileged` asks for there what `docker run --privileged` asks for at
+	// create, and a rule that judges only one of them judges neither.
+	DenyExec(body map[string]any) (reason string, denied bool)
+}
+
+// judgeExecCreate reads the body, asks the gate, and restores it either way.
+func judgeExecCreate(req *http.Request, gate Gate) (denied, err error) {
+	eg, ok := gate.(ExecGate)
+	if !ok {
+		return nil, nil
+	}
+	return judgeBody(req, "exec create", eg.DenyExec)
+}
+
+// judgeBody is the read-only half both judgements share: read the JSON body,
+// restore it for forwarding, refuse an ambiguous one, and ask judge.
+func judgeBody(req *http.Request, what string, judge func(map[string]any) (string, bool)) (denied, err error) {
+	if req.Body == nil {
 		return nil, nil
 	}
 	raw, err := io.ReadAll(req.Body)
 	req.Body.Close()
 	if err != nil {
-		return nil, fmt.Errorf("read volume create body: %w", err)
+		return nil, fmt.Errorf("read %s body: %w", what, err)
 	}
 	req.Body = io.NopCloser(bytes.NewReader(raw))
 	if len(raw) == 0 {
@@ -547,7 +598,7 @@ func judgeVolumeCreate(req *http.Request, gate Gate) (denied, err error) {
 		return errors.New("request body spells " + field +
 			" more than one way; refusing rather than guessing which the engine would use"), nil
 	}
-	if reason, no := vg.DenyVolumeCreate(body); no {
+	if reason, no := judge(body); no {
 		return errors.New(reason), nil
 	}
 	return nil, nil

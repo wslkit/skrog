@@ -754,10 +754,10 @@ elevation, no engine change, no daemon plugin.
 Rules live in policy.yaml inside the state dir. A missing file means no rules.
 Edits take effect on the next container create -- nothing to restart.
 
-  deny-privileged:            true        # refuse --privileged
+  deny-privileged:            true        # refuse --privileged, on run and exec
   deny-added-capabilities:    true        # refuse any --cap-add
   deny-capabilities:          [SYS_ADMIN] # ...or only these
-  deny-host-namespaces:       true        # refuse --network/--pid/--ipc/--uts=host
+  deny-host-namespaces:       true        # refuse --network/--pid/--ipc/--uts/--userns/--cgroupns=host
   allow-bind-sources:         [C:\work]   # bind mounts may only come from here
   allow-registries:           [registry.example.com, "*.internal"]
   require-digest:             true        # images must be pinned by digest
