@@ -123,6 +123,19 @@ var Guarded = []string{
 	"UTSMode",
 	"UsernsMode",
 	"CgroupnsMode",
+	// deny-devices, allow-devices, deny-unconfined and the inline volumes
+	// deny-engine-socket and allow-bind-sources judge (#581).
+	"Devices",
+	"PathOnHost",
+	"DeviceCgroupRules",
+	"DeviceRequests",
+	"Driver",
+	"DeviceIDs",
+	"SecurityOpt",
+	"MaskedPaths",
+	"ReadonlyPaths",
+	"VolumeOptions",
+	"DriverConfig",
 }
 
 func guarded(folded string) bool {

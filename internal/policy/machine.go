@@ -195,6 +195,15 @@ func Merge(machine, user Rules) Rules {
 		// neither can turn the other's off, because the user layer may only
 		// tighten.
 		DenyUnattributableImages: machine.DenyUnattributableImages || user.DenyUnattributableImages,
+		// #581's rules: the two denies OR, and allow-devices intersects like
+		// the other allow-lists.
+		DenyDevices:      machine.DenyDevices || user.DenyDevices,
+		DenyUnconfined:   machine.DenyUnconfined || user.DenyUnconfined,
+		DenyEngineSocket: machine.DenyEngineSocket || user.DenyEngineSocket,
+		AllowDevices: intersectAllow(machine.AllowDevices, user.AllowDevices,
+			func(userEntry string, machineEntries []string) bool {
+				return deviceAllowed(userEntry, machineEntries)
+			}),
 
 		AllowBindSources: intersectAllow(machine.AllowBindSources, user.AllowBindSources,
 			func(userEntry string, machineRoots []string) bool {

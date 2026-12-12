@@ -125,6 +125,30 @@ type Rules struct {
 	//
 	// It is not a boundary: see internal/provenance, and #418 route 3.
 	DenyUnattributableImages bool `yaml:"deny-unattributable-images,omitempty" json:"denyUnattributableImages,omitempty"`
+
+	// DenyDevices refuses every --device, --device-cgroup-rule and --gpus
+	// (#581). A device is host hardware the container reaches directly:
+	// --device /dev/sda is the engine VM's disk.
+	DenyDevices bool `yaml:"deny-devices,omitempty" json:"denyDevices,omitempty"`
+
+	// AllowDevices limits devices to these, for a machine that wants the GPU
+	// and nothing else. Entries are guest paths (/dev/dri, which permits what
+	// is under it), CDI names (nvidia.com/gpu=all) or kinds (skrog.dev/gpu),
+	// and gpus for --gpus. Empty means no restriction. A cgroup rule is never
+	// permitted by it: it names device numbers, not devices. See hostaccess.go.
+	AllowDevices []string `yaml:"allow-devices,omitempty" json:"allowDevices,omitempty"`
+
+	// DenyUnconfined refuses the --security-opt values that turn a
+	// confinement off (seccomp, apparmor and systempaths=unconfined,
+	// label=disable, a seccomp profile that allows by default), and a body
+	// that replaces the engine's masked or read-only paths (#581).
+	DenyUnconfined bool `yaml:"deny-unconfined,omitempty" json:"denyUnconfined,omitempty"`
+
+	// DenyEngineSocket refuses a bind or mount of the engine's own socket, or
+	// of a directory holding it (#581). A container that holds the socket can
+	// start a privileged container directly, which this gate never sees, so
+	// every other rule here is only as good as this one.
+	DenyEngineSocket bool `yaml:"deny-engine-socket,omitempty" json:"denyEngineSocket,omitempty"`
 }
 
 // Empty reports whether the rule set forbids nothing, so callers can skip the
@@ -136,7 +160,8 @@ func (r Rules) Empty() bool {
 		// Counted even though it only bites alongside allow-registries: a file
 		// that sets it is a configured file, and reporting "no policy" for it
 		// would be a lie of the kind this package exists to avoid.
-		!r.DenyUnattributableBuilds && !r.DenyUnattributableImages
+		!r.DenyUnattributableBuilds && !r.DenyUnattributableImages &&
+		!r.DenyDevices && len(r.AllowDevices) == 0 && !r.DenyUnconfined && !r.DenyEngineSocket
 }
 
 // Load reads the rule set for an install. A missing file is an empty rule set,
@@ -255,6 +280,19 @@ func (r Rules) EvaluateCreate(body map[string]any) Decision {
 		}
 	}
 
+	// Host access the rules above do not reach (#581). The engine socket
+	// first: a container holding it gets around every other rule.
+	for _, judge := range []func(map[string]any) (Decision, bool){
+		r.judgeEngineSocket,
+		r.judgeInlineVolumes,
+		r.judgeDevices,
+		r.judgeUnconfined,
+	} {
+		if d, denied := judge(hc); denied {
+			return d
+		}
+	}
+
 	image := apibody.String(body, "Image")
 	if image != "" {
 		if len(r.AllowRegistries) > 0 {
@@ -362,11 +400,11 @@ func bindSources(hc map[string]any) []string {
 			// bind sources. Deliberately no isHostPath filter on this branch:
 			// under an allowlist a source that is skipped is a source that is
 			// allowed, so dropping anything here could only loosen the rule.
-			t, _ := mm["Type"].(string)
+			t := apibody.String(mm, "Type") // case-insensitive, as dockerd reads it (#581)
 			if !strings.EqualFold(t, "bind") && !strings.EqualFold(t, "npipe") {
 				continue
 			}
-			if s, _ := mm["Source"].(string); s != "" {
+			if s := apibody.String(mm, "Source"); s != "" {
 				out = append(out, s)
 			}
 		}

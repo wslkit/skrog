@@ -149,6 +149,29 @@ allow-registries:                     # images may only come from here
 require-digest: true                  # images must be pinned by digest
 deny-unattributable-builds: true      # refuse `docker build` while the above is set
 deny-unattributable-images: true      # ...and an image this machine has no record of
+deny-devices: true                    # refuse --device, --device-cgroup-rule, --gpus
+allow-devices:                        # ...or allow only these
+  - skrog.dev/gpu                     #    a CDI kind: every skrog.dev/gpu=... device
+  - gpus                              #    --gpus
+deny-unconfined: true                 # refuse --security-opt seccomp/apparmor/systempaths=unconfined
+deny-engine-socket: true              # refuse mounting the engine's socket
+```
+
+A rule set that means "nothing gets out of the container" needs more than
+`deny-privileged`. `--device /dev/sda` hands over the engine VM's disk,
+`--security-opt seccomp=unconfined` removes the syscall filter, and
+`-v /var/run/docker.sock:/var/run/docker.sock` hands over the engine itself, from
+which a container can start a privileged one directly and never meet this gate.
+Until [#581](https://github.com/wslkit/skrog/issues/581) none of those was judged.
+The closed set is:
+
+```yaml
+deny-privileged: true
+deny-added-capabilities: true
+deny-host-namespaces: true
+deny-devices: true          # or allow-devices, to keep the GPU
+deny-unconfined: true
+deny-engine-socket: true
 ```
 
 Changing the file takes effect on the **next container create** — no
@@ -199,6 +222,11 @@ carries only a name at create time, so this rule does not apply to it.
 >   they name a host path. Saying "checked" would be a lie. The `local` driver
 >   — the default, and what `docker volume create` uses unless told otherwise —
 >   is unaffected.
+>
+> The same options can arrive inside a container create, as
+> `--mount type=volume,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=...`,
+> and dockerd creates the volume from them. Those are judged the same way
+> ([#581](https://github.com/wslkit/skrog/issues/581)).
 
 **`allow-registries` blocks Docker Hub unless you list it.** Docker's own rule
 is that the first component of an image reference is a registry only if it
@@ -209,6 +237,39 @@ bare hostname in the allowlist matches that host on **any port**; write
 **`require-digest`** refuses anything without `@sha256:` — including
 `ubuntu:24.04`, because a tag can move.
 
+**`allow-devices` entries come in three forms.** A guest path permits itself
+and what is under it, so `/dev/dri` permits `/dev/dri/renderD128`, but not
+`/dev/drix`. A CDI name (`nvidia.com/gpu=all`) permits exactly that device, and
+a CDI kind (`skrog.dev/gpu`) every device of that kind. `gpus` permits
+`--gpus`, which names a capability rather than a device. For what
+`skrog enable-gpu` and `skrog enable-gui` set up, that is:
+
+```yaml
+allow-devices: [nvidia.com/gpu, skrog.dev/gpu, skrog.dev/gui, gpus]
+```
+
+A `--device-cgroup-rule` is refused whenever either device rule is set. It
+grants device *numbers*, including devices that do not exist yet, so no list of
+devices can stand for it.
+
+**`deny-unconfined`** refuses `seccomp`, `apparmor` and `systempaths` set to
+`unconfined`, `label=disable`, and a seccomp profile whose default action is
+to allow. A stricter custom profile is allowed; judging what a profile permits
+would be a rule language. It also refuses a create body that sets `MaskedPaths`
+or `ReadonlyPaths`, because a list there replaces the engine's protected paths
+rather than adding to them. The docker CLI never sends either.
+
+**`deny-engine-socket`** refuses a mount of dockerd's or containerd's socket,
+of a directory holding one (`/run`, `/var/run`, `/`), and of anything under
+`/mnt/wsl`, where `skrog wsl-integrate` shares the socket. A Windows named pipe
+counts, because the bridge mounts the engine socket for it
+([#164](https://github.com/wslkit/skrog/issues/164)). So do volumes whose
+`device` is one of those paths, whether made with `docker volume create` or by
+a `--mount type=volume` with `volume-opt`. Testcontainers needs the socket for
+its Ryuk container, so set `TESTCONTAINERS_RYUK_DISABLED=true` under this rule,
+and expect Docker-in-Docker setups that mount the socket to be refused. That is
+the rule working.
+
 ### Which calls each rule judges
 
 The image rules apply at **pull and push**, not only at container create. That
@@ -218,7 +279,8 @@ letting it be *fetched onto the machine*, which is not what either rule says.
 | rule | judged on |
 |---|---|
 | `deny-privileged` | `create` / `run`, **`exec`** |
-| `deny-added-capabilities`, `deny-capabilities`, `deny-host-namespaces`, `allow-bind-sources` | `create` / `run` |
+| `deny-added-capabilities`, `deny-capabilities`, `deny-host-namespaces`, `deny-devices`, `allow-devices`, `deny-unconfined` | `create` / `run` |
+| `allow-bind-sources`, `deny-engine-socket` | `create` / `run`, **`volume create`** |
 | `allow-registries` | `create` / `run`, **`pull`**, **`push`** |
 | `require-digest` | `create` / `run`, **`pull`** |
 | `deny-unattributable-images` | `create` / `run` |
