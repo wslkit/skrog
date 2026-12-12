@@ -12,6 +12,15 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-12
+
+Prepared against WSL 3.1.0. When WSL cannot start the engine, docker commands fail in a
+few seconds and say why, where they used to wait about 70 s for `The pipe has been
+ended`; `skrog status` and `skrog doctor` name WSL's error. `skrog relocate --fast` moves
+the disk in place on WSL 3.1, and `skrog doctor` explains WSL 3.1's new settings.
+`skrog uninstall` no longer removes an engine it did not install. One behaviour change:
+**`skrog doctor` exits 1 while the engine cannot start**.
+
 ### Added
 
 - **`skrog relocate --fast` moves the disk in place** (#613). Instead of exporting the
@@ -1755,7 +1764,8 @@ Below are not ours, but you will hit them.
   both preserved. If you use the wslc backend with non-root containers, this
   is a reason to update WSL. The distro backend was never affected.
 
-[Unreleased]: https://github.com/wslkit/skrog/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/wslkit/skrog/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/wslkit/skrog/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/wslkit/skrog/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/wslkit/skrog/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/wslkit/skrog/compare/v0.11.0...v0.12.0
