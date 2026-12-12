@@ -14,6 +14,14 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`docker` says why the engine is unreachable** (#609). When the bridge could not reach
+  the engine (a start that failed, an engine stopped with `skrog stop`), it closed the
+  connection, and the docker CLI printed `The pipe has been ended` or `error during
+  connect`. It now answers the request with a 503 in the Docker API's error format, so the
+  CLI prints `Error response from daemon: skrog: the engine is not reachable: <reason>`.
+  Compose, Testcontainers and other API clients get the same error body. A connection
+  that does not start with an HTTP request is still just closed.
+
 - **`skrog uninstall` no longer removes another install's engine** (#610). With no install
   manifest in the state directory and no `--distro`, it used to fall back to the default
   name and unregister whatever distro was called `skrog-engine`, deleting its images,

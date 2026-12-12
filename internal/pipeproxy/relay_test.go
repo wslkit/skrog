@@ -2,10 +2,13 @@ package pipeproxy_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -528,5 +531,70 @@ func TestRelayClosesClientWhenEngineFinishes(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Relay did not return after the engine finished; it must not wait on the client's send direction")
+	}
+}
+
+// #609: with DialFailureReply, a Docker API client is told why the engine is
+// not there -- the docker CLI prints the message as "Error response from
+// daemon: ..." -- instead of seeing only "The pipe has been ended".
+func TestDialFailureReplyAnswersHTTPWith503(t *testing.T) {
+	failing := pipeproxy.DialerFunc(func(context.Context) (io.ReadWriteCloser, error) {
+		return nil, errors.New("waking the engine: dockerd did not create /var/run/docker.sock within 1m0s. Last log lines:\nLogon failure\nError code: Wsl/Service/CreateInstance/CreateVm/HCS/ERROR_LOGON_TYPE_NOT_GRANTED")
+	})
+	addr, stop := startProxy(t, &pipeproxy.Server{Dialer: failing, DialFailureReply: true})
+	defer stop()
+
+	// A body, as a POST /containers/create carries, so the reply has to come
+	// after the request is read rather than in the middle of it.
+	resp, err := http.Post("http://"+addr+"/v1.57/containers/create", "application/json",
+		strings.NewReader(`{"Image":"alpine"}`))
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", resp.StatusCode)
+	}
+	var body struct{ Message string }
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("body is not the Docker API error shape: %v", err)
+	}
+	for _, want := range []string{"skrog: the engine is not reachable", "dockerd did not create", "skrog doctor"} {
+		if !strings.Contains(body.Message, want) {
+			t.Errorf("message %q does not contain %q", body.Message, want)
+		}
+	}
+	if strings.Contains(body.Message, "Logon failure") || strings.Contains(body.Message, "Last log lines") {
+		t.Errorf("message carries the quoted log: %q", body.Message)
+	}
+}
+
+// What is not an HTTP request gets what every client got before: the close.
+func TestDialFailureReplyLeavesNonHTTPClientsAClose(t *testing.T) {
+	failing := pipeproxy.DialerFunc(func(context.Context) (io.ReadWriteCloser, error) {
+		return nil, errors.New("engine unavailable")
+	})
+	addr, stop := startProxy(t, &pipeproxy.Server{Dialer: failing, DialFailureReply: true})
+	defer stop()
+
+	for name, send := range map[string]string{"garbage": "\x00\x01not http\r\n\r\n", "silent": ""} {
+		t.Run(name, func(t *testing.T) {
+			c, err := net.Dial("tcp", addr)
+			if err != nil {
+				t.Fatalf("dial proxy: %v", err)
+			}
+			defer c.Close()
+			if send != "" {
+				c.Write([]byte(send))
+			}
+			c.SetReadDeadline(time.Now().Add(5 * time.Second))
+			got, err := io.ReadAll(c)
+			if err != nil {
+				t.Fatalf("expected a clean close, got %v", err)
+			}
+			if len(got) != 0 {
+				t.Errorf("a non-HTTP client was sent %q", got)
+			}
+		})
 	}
 }
