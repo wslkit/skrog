@@ -12,7 +12,31 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Added
+
+- **Policy rules for host access that `deny-privileged` does not cover** (#581). A rule
+  set with `deny-privileged`, `deny-added-capabilities` and `deny-host-namespaces` still
+  allowed `--device /dev/sda` (the engine VM's disk), `--security-opt
+  seccomp=unconfined`, and `-v /var/run/docker.sock:/var/run/docker.sock`, from which a
+  container can start a privileged one without passing the bridge. Four new rules, all
+  off unless set, and all subject to the machine layer like the others:
+  - `deny-devices` refuses `--device`, `--device-cgroup-rule` and `--gpus`.
+    `allow-devices` permits only the devices it lists instead: guest paths, CDI names or
+    kinds such as `skrog.dev/gpu`, and `gpus` for `--gpus`.
+  - `deny-unconfined` refuses `seccomp`, `apparmor` and `systempaths` set to
+    `unconfined`, `label=disable`, a seccomp profile that allows by default, and a body
+    that replaces the engine's masked or read-only paths.
+  - `deny-engine-socket` refuses mounting dockerd's or containerd's socket, a directory
+    that holds one, a named pipe (which the bridge maps to the socket), or anything under
+    `/mnt/wsl`. It also judges volumes whose `device` is one of those paths.
+
 ### Security
+
+- **`allow-bind-sources` now judges volumes a `--mount` creates** (#581). `--mount
+  type=volume,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=<path>` makes
+  dockerd create a volume bound to that path. `docker volume create` with the same options
+  was refused (#419), but this route was not judged. The rule also missed a `Mounts` entry
+  whose keys were written in lower case, which dockerd accepts.
 
 - **`deny-privileged` now judges `docker exec --privileged`** (#581). It was judged only
   when a container was created, so an exec into a container the rule had allowed could

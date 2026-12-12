@@ -60,6 +60,10 @@ Edits take effect on the next container create -- nothing to restart.
   require-digest:             true        # images must be pinned by digest
   deny-unattributable-builds: true        # refuse docker build while images are restricted
   deny-unattributable-images: true        # ...and images with no recorded origin
+  deny-devices:               true        # refuse --device, --device-cgroup-rule, --gpus
+  allow-devices:              [skrog.dev/gpu, gpus] # ...or only these
+  deny-unconfined:            true        # refuse seccomp/apparmor/systempaths=unconfined
+  deny-engine-socket:         true        # refuse mounting the engine's socket
 
 This is a guardrail, not a security boundary: whoever owns the machine can
 edit the file or bypass the bridge. It is for catching mistakes and for
@@ -382,6 +386,15 @@ func describe(r policy.Rules) []string {
 		} else {
 			out = append(out, "deny unattributable images — INERT: it needs allow-registries to bite")
 		}
+	}
+	if s := policy.DescribeDevices(r); s != "" {
+		out = append(out, s)
+	}
+	if r.DenyUnconfined {
+		out = append(out, "deny --security-opt values that turn a confinement off (seccomp, apparmor, systempaths, label)")
+	}
+	if r.DenyEngineSocket {
+		out = append(out, "deny mounting the engine's socket, or a directory that holds it")
 	}
 	return out
 }

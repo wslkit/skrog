@@ -28,9 +28,18 @@ import (
 
 // DenyVolumeCreate judges a POST /volumes/create body.
 //
-// Only allow-bind-sources applies: a volume carries no image, no capabilities
-// and no namespaces, so the other rules have nothing to look at.
+// allow-bind-sources and deny-engine-socket apply: a volume carries no image,
+// no capabilities and no namespaces, so the other rules have nothing to look
+// at.
 func (r Rules) DenyVolumeCreate(body map[string]any) (reason string, denied bool) {
+	// deny-engine-socket reaches here too (#581): device=/run is the engine's
+	// socket directory, mounted by name in the container create that follows.
+	if r.DenyEngineSocket {
+		opts, _ := apibody.Map(body, "DriverOpts")
+		if dev := strings.TrimSpace(apibody.String(opts, "device")); reachesEngineSocket(dev) {
+			return fmt.Sprintf("policy denies a volume on %s: it reaches the engine's socket", dev), true
+		}
+	}
 	if len(r.AllowBindSources) == 0 {
 		return "", false
 	}
