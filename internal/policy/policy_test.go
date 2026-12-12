@@ -74,9 +74,22 @@ func TestCapabilities(t *testing.T) {
 
 func TestDenyHostNamespaces(t *testing.T) {
 	r := Rules{DenyHostNamespaces: true}
-	for _, field := range []string{"NetworkMode", "PidMode", "IpcMode", "UTSMode"} {
+	for _, field := range []string{"NetworkMode", "PidMode", "IpcMode", "UTSMode", "UsernsMode", "CgroupnsMode"} {
 		if d := r.EvaluateCreate(create(t, `{"HostConfig":{"`+field+`":"host"}}`)); !d.Denied {
 			t.Errorf("%s=host should be denied", field)
+		}
+		// dockerd decodes keys case-insensitively, so the gate must too
+		// (#581): an exact-key lookup let {"networkmode":"host"} through.
+		lower := strings.ToLower(field)
+		if d := r.EvaluateCreate(create(t, `{"hostconfig":{"`+lower+`":"HOST"}}`)); !d.Denied {
+			t.Errorf("%s=HOST, spelled in lower case, should be denied", lower)
+		}
+	}
+	// A private namespace, or sharing another container's, is not the host's.
+	for _, ok := range []string{`{"HostConfig":{"CgroupnsMode":"private"}}`,
+		`{"HostConfig":{"UsernsMode":""}}`, `{"HostConfig":{"PidMode":"container:db"}}`} {
+		if d := r.EvaluateCreate(create(t, ok)); d.Denied {
+			t.Errorf("%s should pass: %s", ok, d.Reason)
 		}
 	}
 	// The common, harmless values must not trip it.

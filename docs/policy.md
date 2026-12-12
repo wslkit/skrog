@@ -137,10 +137,10 @@ path). A missing file means no rules, which is the default state of a machine
 nobody has configured.
 
 ```yaml
-deny-privileged: true                 # refuse --privileged
+deny-privileged: true                 # refuse --privileged, on run and exec
 deny-added-capabilities: true         # refuse any --cap-add
 deny-capabilities: [SYS_ADMIN]        # ...or only these
-deny-host-namespaces: true            # refuse --network/--pid/--ipc/--uts=host
+deny-host-namespaces: true            # refuse --network/--pid/--ipc/--uts/--userns/--cgroupns=host
 allow-bind-sources:                   # bind mounts may only come from here
   - C:\work
 allow-registries:                     # images may only come from here
@@ -217,10 +217,16 @@ letting it be *fetched onto the machine*, which is not what either rule says.
 
 | rule | judged on |
 |---|---|
-| `deny-privileged`, `deny-added-capabilities`, `deny-capabilities`, `deny-host-namespaces`, `allow-bind-sources` | `create` / `run` |
+| `deny-privileged` | `create` / `run`, **`exec`** |
+| `deny-added-capabilities`, `deny-capabilities`, `deny-host-namespaces`, `allow-bind-sources` | `create` / `run` |
 | `allow-registries` | `create` / `run`, **`pull`**, **`push`** |
 | `require-digest` | `create` / `run`, **`pull`** |
 | `deny-unattributable-images` | `create` / `run` |
+
+`deny-privileged` applies to `docker exec --privileged` as well as to `docker run`
+([#581](https://github.com/wslkit/skrog/issues/581)). It used to be judged only at
+create, so an exec into a container the rule had allowed got the same thing a
+privileged container gets, for that process.
 
 `require-digest` does **not** apply to a push. It exists to stop unpinned images
 being *consumed*; a push publishes something you just built, and requiring a

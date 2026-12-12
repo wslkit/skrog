@@ -54,7 +54,8 @@ func Path(stateDir string) string { return filepath.Join(stateDir, FileName) }
 // skrog.yaml so the two read alike.
 type Rules struct {
 	// DenyPrivileged refuses `--privileged`, which disables essentially every
-	// container isolation at once.
+	// container isolation at once, on `docker run` and on `docker exec` (see
+	// DenyExec).
 	DenyPrivileged bool `yaml:"deny-privileged,omitempty" json:"denyPrivileged,omitempty"`
 
 	// DenyAddedCapabilities refuses any `--cap-add`. Capabilities are the
@@ -68,8 +69,9 @@ type Rules struct {
 	// prefix, since both spellings are common.
 	DenyCapabilities []string `yaml:"deny-capabilities,omitempty" json:"denyCapabilities,omitempty"`
 
-	// DenyHostNamespaces refuses --network=host, --pid=host, --ipc=host and
-	// --uts=host, each of which reaches straight out of the container.
+	// DenyHostNamespaces refuses --network=host, --pid=host, --ipc=host,
+	// --uts=host, --userns=host and --cgroupns=host, each of which reaches
+	// straight out of the container.
 	DenyHostNamespaces bool `yaml:"deny-host-namespaces,omitempty" json:"denyHostNamespaces,omitempty"`
 
 	// AllowBindSources limits where a bind mount may come from. Empty means
@@ -220,13 +222,23 @@ func (r Rules) EvaluateCreate(body map[string]any) Decision {
 	}
 
 	if r.DenyHostNamespaces {
+		// Read through apibody, like every other field: dockerd decodes the
+		// body case-insensitively, so {"networkmode":"host"} is host
+		// networking, and an exact-key lookup here let it through (#581).
+		//
+		// The user and cgroup namespaces are host namespaces too, and were
+		// missing until #581. --cgroupns=host shows the container the engine's
+		// whole cgroup tree; --userns=host opts a container out of the
+		// engine's user-namespace remapping where one is configured.
 		for _, ns := range []struct{ field, flag string }{
 			{"NetworkMode", "--network=host"},
 			{"PidMode", "--pid=host"},
 			{"IpcMode", "--ipc=host"},
 			{"UTSMode", "--uts=host"},
+			{"UsernsMode", "--userns=host"},
+			{"CgroupnsMode", "--cgroupns=host"},
 		} {
-			if s, _ := hc[ns.field].(string); strings.EqualFold(s, "host") {
+			if s := apibody.String(hc, ns.field); strings.EqualFold(strings.TrimSpace(s), "host") {
 				return deny("deny-host-namespaces",
 					"policy denies %s: it shares the host namespace with the container", ns.flag)
 			}
@@ -848,6 +860,13 @@ var (
 	// deny-unattributable-images off without a single test failing.
 	_ pipeproxy.ProvenanceGate = (*Watcher)(nil)
 	_ pipeproxy.ProvenanceGate = Rules{}
+
+	// And again for volumes (#419) and exec (#581), each reached through its
+	// own type assertion in the bridge.
+	_ pipeproxy.VolumeGate = (*Watcher)(nil)
+	_ pipeproxy.VolumeGate = Rules{}
+	_ pipeproxy.ExecGate   = (*Watcher)(nil)
+	_ pipeproxy.ExecGate   = Rules{}
 )
 
 // DenyMirror judges a registry MIRROR host against the allowlist (#421).
