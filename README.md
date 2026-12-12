@@ -352,12 +352,15 @@ Skrog runs dockerd itself, so there is no compatibility surface to fall off. Tha
 compatible API is how `skrog migrate --from-podman` reads your images out.
 
 **Microsoft's own WSL container tooling** ships with recent WSL releases and runs, builds
-and networks Linux containers with a CLI of its own. If you want a first-party runtime
-with Microsoft behind it and you do not need the Docker API, use it.
+and networks Linux containers with a CLI of its own, which keeps growing: WSL 3.1 added
+`on-failure` and `unless-stopped` restart policies, `network connect` and `disconnect`,
+and an event stream. If you want a first-party runtime with Microsoft behind it and you do
+not need the Docker API, use it.
 
 What it does not give you is **an endpoint**. Its sessions run a Moby engine on a unix
 socket inside the session VM, started with no `-H`, and no named pipe, TCP port or
-inbound route reaches it from Windows. So nothing that already speaks Docker can talk to
+inbound route reaches it from Windows. That is still true in WSL 3.1, and the request for
+one ([microsoft/WSL#40976](https://github.com/microsoft/WSL/issues/40976)) is open. So nothing that already speaks Docker can talk to
 it: Compose, Testcontainers, Dev Containers, buildx, `act`, `gitlab-ci-local`, Dagger.
 Skrog serves that endpoint — the real `docker` API on `\\.\pipe\docker_engine` — which is
 why that list works here without any of those tools knowing Skrog exists.

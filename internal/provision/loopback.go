@@ -41,6 +41,12 @@ const loopbackReplyMark = "0x100000/0x100000"
 //
 // The same script also lets Windows reach ports published on 127.0.0.1 only
 // (#597); see windowsLoopbackRule.
+//
+// Still needed on WSL 3.1.0, whatever its release notes say about mirrored
+// networking and the port tracker (#613): with these rules removed, a port
+// published on 127.0.0.1 was unreachable from Windows, from inside the engine
+// VM and from --network host containers. Check again before removing them
+// on the strength of a WSL changelog.
 func loopbackRepliesScript() string {
 	const (
 		comment = `-m comment --comment "skrog #592"`
