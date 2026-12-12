@@ -18,8 +18,9 @@ useful than saying where the real one is.
   check adds a note for `[experimental] memoryPageSize=medium` (2 MiB host pages, which
   WSL says cost host memory) and for `[general] instanceIdleTimeout` below 0, which the
   WSL settings app's new "Keep WSL VM alive" option writes: distros then never stop on
-  their own, so `skrog compact` needs them stopped by hand. The verdict does not change,
-  and neither setting is ever written.
+  their own, so `skrog compact` needs them stopped by hand, and its refusal now says so
+  when the option is on. The verdict does not change, and neither setting is ever
+  written.
 
 ### Fixed
 
