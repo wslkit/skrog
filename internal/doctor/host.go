@@ -627,7 +627,13 @@ type WSLSizingInfo struct {
 	// HostBytes is physical RAM; 0 when it could not be read, which the check
 	// treats as "do not judge".
 	HostBytes uint64 `json:"hostBytes,omitempty"`
-	Err       string `json:"err,omitempty"`
+	// MemoryPageSize is `[experimental] memoryPageSize` (WSL 3.1+, #613) and
+	// InstanceIdleTimeout `[general] instanceIdleTimeout`, which the WSL
+	// settings app's "Keep WSL VM alive" sets to -1. Reported, never written:
+	// neither is Skrog's to manage.
+	MemoryPageSize      string `json:"memoryPageSize,omitempty"`
+	InstanceIdleTimeout string `json:"instanceIdleTimeout,omitempty"`
+	Err                 string `json:"err,omitempty"`
 }
 
 // gatherWSLSizing reads the global ~/.wslconfig and compares it with Skrog's
@@ -647,6 +653,8 @@ func gatherWSLSizing(stateDir string) WSLSizingInfo {
 		return info
 	}
 	info.Effective = f.All()
+	info.MemoryPageSize, _ = f.GetIn("experimental", "memoryPageSize")
+	info.InstanceIdleTimeout, _ = f.GetIn("general", "instanceIdleTimeout")
 
 	desired := map[string]string{}
 	for skrogKey, wslKey := range config.WSLKeys {

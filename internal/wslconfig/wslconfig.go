@@ -137,6 +137,18 @@ func (f *File) Get(key string) (string, bool) {
 	return v, true
 }
 
+// GetIn returns a key from a named section, for settings Skrog reports but
+// does not manage (#613): `[experimental] memoryPageSize`, `[general]
+// instanceIdleTimeout`. Same matching as Get: only that section counts.
+func (f *File) GetIn(section, key string) (string, bool) {
+	i := f.findIn(section, key)
+	if i < 0 {
+		return "", false
+	}
+	_, v := splitKV(f.lines[i])
+	return v, true
+}
+
 // All returns every managed key currently set, for reporting the effective
 // configuration.
 func (f *File) All() map[string]string {
@@ -427,4 +439,29 @@ func SortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// KeepsDistrosAlive reports whether a `[general] instanceIdleTimeout` value
+// stops WSL from ever idle-terminating a distro (#613). The WSL settings
+// app's "Keep WSL VM alive" option writes -1; WSL treats any negative value
+// the same way. Once every distro has stopped, the VM still goes idle on
+// vmIdleTimeout as usual.
+func KeepsDistrosAlive(instanceIdleTimeout string) bool {
+	v, err := strconv.Atoi(strings.TrimSpace(instanceIdleTimeout))
+	return err == nil && v < 0
+}
+
+// InstanceIdleTimeout reads `[general] instanceIdleTimeout` from the global
+// ~/.wslconfig, or "" when it is not set or the file cannot be read.
+func InstanceIdleTimeout() string {
+	p, err := Path()
+	if err != nil {
+		return ""
+	}
+	f, err := Load(p)
+	if err != nil {
+		return ""
+	}
+	v, _ := f.GetIn("general", "instanceIdleTimeout")
+	return v
 }

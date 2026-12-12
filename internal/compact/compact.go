@@ -211,7 +211,9 @@ func (r *Runner) Run(ctx context.Context, opts Options) (Report, error) {
 	//    compaction has nothing to reclaim.
 	if !opts.NoTrim {
 		// By path: WSL 3.0's `wsl --exec` does not find /sbin tools by name
-		// (#560). The rootfs is ours, so the path is fixed.
+		// (#560). WSL 3.1 fixes that (microsoft/WSL#42194, checked on 3.1.0,
+		// #613), but 3.0.x is still the stable release and the rootfs is ours,
+		// so the fixed path stays: it works on both.
 		out, err := r.WSL.Exec(ctx, opts.Distro, "root", "/sbin/fstrim", "-v", "/")
 		if err != nil {
 			return rep, fmt.Errorf("compact: fstrim in %s: %w: %s", opts.Distro, err, strings.TrimSpace(out))

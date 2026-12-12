@@ -120,3 +120,42 @@ func TestHumanIEC(t *testing.T) {
 		}
 	}
 }
+
+// #613: settings WSL 3.1 added or surfaced are explained where they are set,
+// without changing the verdict.
+func TestWSLSizingExplainsPageSizeAndKeepAlive(t *testing.T) {
+	base := WSLSizingInfo{Path: `C:\Users\me\.wslconfig`, Effective: map[string]string{}, HostBytes: 32 << 30}
+
+	plain := checkWSLSizing().Run(Facts{WSLSizing: base})
+	if strings.Contains(strings.Join(plain.Detail, "\n"), "memoryPageSize") ||
+		strings.Contains(strings.Join(plain.Detail, "\n"), "instanceIdleTimeout") {
+		t.Errorf("notes without the settings: %v", plain.Detail)
+	}
+
+	set := base
+	set.MemoryPageSize, set.InstanceIdleTimeout = "Medium", "-1"
+	got := checkWSLSizing().Run(Facts{WSLSizing: set})
+	if got.Status != plain.Status {
+		t.Errorf("status = %v, want %v: notes must not change the verdict", got.Status, plain.Status)
+	}
+	detail := strings.Join(got.Detail, "\n")
+	for _, want := range []string{"memoryPageSize=medium", "2 MiB", "instanceIdleTimeout=-1", "Keep WSL VM alive", "skrog compact"} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("detail does not mention %q:\n%s", want, detail)
+		}
+	}
+
+	// Values that do not mean what the notes say get no note.
+	other := base
+	other.MemoryPageSize, other.InstanceIdleTimeout = "small", "15000"
+	if d := strings.Join(checkWSLSizing().Run(Facts{WSLSizing: other}).Detail, "\n"); strings.Contains(d, "memoryPageSize") || strings.Contains(d, "instanceIdleTimeout") {
+		t.Errorf("notes for default values: %s", d)
+	}
+
+	// And none when the file could not be read at all.
+	bad := set
+	bad.Err = "access denied"
+	if r := checkWSLSizing().Run(Facts{WSLSizing: bad}); r.Status != Skip || len(r.Detail) != 0 {
+		t.Errorf("unreadable file: %v %v", r.Status, r.Detail)
+	}
+}
