@@ -486,15 +486,12 @@ func applyApp(version, stateDir string) int {
 	}
 	fmt.Printf("  replaced %s in %s\n", strings.Join(res.Replaced, ", "), dir)
 
-	// Recycle the supervisor so the new skrog.exe is the one serving. skrogw
-	// re-spawns it by path, so this is all it takes.
-	if supervise.Held(stateDir) {
-		fmt.Println("  restarting the supervisor onto the new binary")
-		if code := recycleSupervisor(stateDir); code != exitOK {
-			fmt.Fprintln(os.Stderr,
-				"skrog: the binaries are new but the supervisor did not come back; run `skrog start`")
-			return code
-		}
+	if code := restartOntoNewBinary(supervisorRestart{
+		held:    func() bool { return supervise.Held(stateDir) },
+		recycle: func() int { return recycleSupervisor(stateDir) },
+		start:   func() error { return startWithBinary(exe, stateDir) },
+	}); code != exitOK {
+		return code
 	}
 
 	// Stated rather than probed. Which processes are still on the old image is
@@ -505,4 +502,52 @@ func applyApp(version, stateDir string) int {
 		"      start — the tray on relaunch, the watchdog at your next logon.")
 	fmt.Printf("\nskrog %s is installed. `skrog version` confirms it.\n", version)
 	return exitOK
+}
+
+// supervisorRestart is what restartOntoNewBinary needs, indirected so the
+// sequence can be tested without a supervisor or a swapped install.
+type supervisorRestart struct {
+	held    func() bool
+	recycle func() int
+	start   func() error
+}
+
+// restartOntoNewBinary moves a running supervisor onto the binary that was
+// just swapped in, and leaves one that was not running alone.
+//
+// Stopping it is not enough, which is what this did until #627. The comment
+// here said skrogw would respawn the supervisor "by path, so this is all it
+// takes", but the stop is a requested exit: the supervisor exits 0, and exit 0
+// is exactly what tells skrogw NOT to respawn (see stopSupervisor). So every
+// `upgrade --apply` left docker down until someone ran `skrog start`, and
+// the watchdog gone until the next logon, while the command reported success.
+func restartOntoNewBinary(r supervisorRestart) int {
+	if !r.held() {
+		return exitOK
+	}
+	fmt.Println("  restarting the supervisor onto the new binary")
+	if code := r.recycle(); code != exitOK {
+		fmt.Fprintln(os.Stderr,
+			"skrog: the binaries are new but the old supervisor did not stop; run `skrog restart --supervisor`")
+		return code
+	}
+	if err := r.start(); err != nil {
+		fmt.Fprintf(os.Stderr,
+			"skrog: the binaries are new but the supervisor did not come back (%v); run `skrog start`\n", err)
+		return exitError
+	}
+	return exitOK
+}
+
+// startWithBinary runs `start` from the NEW skrog.exe at exe.
+//
+// Not runStart in this process: this process is the OLD binary, renamed aside
+// by the swap, and start launches the supervisor from its own executable. The
+// new binary's start launches the new skrogw.exe beside it, so the watchdog
+// moves too, and it keeps a custom pipe from the served-pipe record the old
+// supervisor left (customPipeToPreserve), as `restart --supervisor` does.
+func startWithBinary(exe, stateDir string) error {
+	cmd := exec.Command(exe, "start", "--state-dir", stateDir)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
 }

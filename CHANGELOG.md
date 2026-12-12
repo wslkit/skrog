@@ -12,6 +12,18 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`skrog upgrade --apply` starts the supervisor again** (#627). It stopped the running
+  supervisor to move it onto the new binary and expected the watchdog to restart it. A
+  requested stop is exactly what the watchdog does not restart, so after every app upgrade
+  docker could not connect until `skrog start`, while the command reported success, and
+  the watchdog itself was gone until the next logon. The new binary now starts the
+  supervisor and its watchdog, keeping a custom pipe. A supervisor that was not running
+  before the upgrade is left stopped. **Upgrading to this release still goes through the
+  old code**, so run `skrog start` afterwards if `skrog status` says the supervisor is
+  stopped.
+
 ## [0.15.0] — 2026-12-12
 
 A policy release. `skrog policy` gains four rules for host access that `--privileged`
