@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/wslkit/skrog/internal/config"
 	"github.com/wslkit/skrog/internal/dockercli"
@@ -112,6 +113,10 @@ type Facts struct {
 	// the IPv4 routes on Windows, for the subnet-overlap check (#540).
 	DockerNetworks []DockerNetwork
 	HostRoutes     []HostRoute
+	// HostRoutesRead is whether Windows' routes were read at all. Without
+	// it, an empty table and a failed read look the same, and the check
+	// would call a machine it never looked at clean.
+	HostRoutesRead bool
 
 	// PublishedPorts is what running containers publish on the host side, and
 	// WSLNetworkingMode is the `networkingMode` from ~/.wslconfig ("" means the
@@ -428,7 +433,7 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 			// Read only when there is something to compare them with: it is
 			// a PowerShell start, about a second.
 			if len(f.DockerNetworks) > 0 {
-				f.HostRoutes = gatherRoutes(ctx)
+				f.HostRoutes, f.HostRoutesRead = gatherRoutes(ctx)
 			}
 		}
 		if opts.PublishedPorts != nil {
@@ -767,16 +772,25 @@ func LoopbackOnly(p PublishedPort) bool {
 }
 
 // gatherRoutes reads Windows' IPv4 routes via Get-NetRoute, a standard-user
-// cmdlet. Nil when it cannot: the check that uses them is advisory.
-func gatherRoutes(ctx context.Context) []HostRoute {
+// cmdlet, and reports whether it could. Get-NetRoute goes through WMI, which
+// can hang, so the read is bounded: doctor must finish even when WMI does not.
+func gatherRoutes(ctx context.Context) ([]HostRoute, bool) {
+	ctx, cancel := context.WithTimeout(ctx, routeReadTimeout)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
 		"Get-NetRoute -AddressFamily IPv4 | Select-Object DestinationPrefix,InterfaceAlias | ConvertTo-Json -Compress")
 	out, err := cmd.Output()
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	return parseRoutes(out)
+	routes := parseRoutes(out)
+	// Every Windows machine has routes (loopback at least), so nothing parsed
+	// means the output was not what was asked for.
+	return routes, len(routes) > 0
 }
+
+// routeReadTimeout bounds gatherRoutes. A PowerShell start is about a second.
+const routeReadTimeout = 15 * time.Second
 
 // parseRoutes turns Get-NetRoute's JSON into routes; a single route comes as
 // a bare object, several as an array.

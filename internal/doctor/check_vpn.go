@@ -60,7 +60,12 @@ func checkVPN() Check {
 
 		var remedy strings.Builder
 		remedy.WriteString("if pulls hang or containers cannot resolve names on the VPN:\n")
-		if wslSeen["networkingMode"] == "mirrored" {
+		if wslSeen["networkingMode"] == "mirrored" && f.WSLNetworkingMode == "mirrored" {
+			// Already asked for: telling someone to switch to what they have
+			// sends them looking for a step they already took.
+			remedy.WriteString("      1. ~/.wslconfig already sets mirrored networking; if it has not taken " +
+				"effect yet, `wsl --shutdown` when nothing else is running (it stops ALL WSL2 distros)\n")
+		} else if wslSeen["networkingMode"] == "mirrored" {
 			// The preset writes exactly this, with the diff and consent
 			// `wsl-config apply` always shows (#540).
 			remedy.WriteString("      1. switch WSL to mirrored networking (affects ALL WSL2 distros; " +

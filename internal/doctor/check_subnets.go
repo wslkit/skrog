@@ -42,6 +42,9 @@ func checkSubnets() Check {
 		if len(f.DockerNetworks) == 0 {
 			return result(c, Skip, "no docker network subnets to compare")
 		}
+		if !f.HostRoutesRead {
+			return result(c, Skip, "Windows' routes could not be read, so nothing was compared")
+		}
 		clashes := subnetClashes(f.DockerNetworks, f.HostRoutes)
 		if len(clashes) == 0 {
 			return result(c, OK, fmt.Sprintf("%d docker network(s), none overlapping a Windows route", len(f.DockerNetworks)))
@@ -69,7 +72,7 @@ func checkSubnets() Check {
 		} else {
 			fix.WriteString("move docker's networks to a range nothing else uses with `skrog config set engine.default-address-pools` (and `engine.bip` for the default bridge)")
 		}
-		fix.WriteString(".\n      Then `skrog restart`; a network that exists keeps its subnet until it is recreated (`docker compose down` and `up`).")
+		fix.WriteString(".\n      `config set` restarts a running engine to apply it. A network that exists keeps its subnet until it is recreated (`docker compose down` and `up`).")
 		r.Remedy = fix.String()
 		return r
 	}
@@ -83,18 +86,19 @@ type clash struct {
 
 // subnetClashes pairs each docker network with the first Windows route it
 // overlaps. Routes that cannot clash meaningfully are ignored: the default
-// route, host routes, loopback, link-local, multicast and broadcast.
+// route and its pieces, loopback, link-local, multicast, and an interface's
+// own address (see comparableRoutes).
 func subnetClashes(nets []DockerNetwork, routes []HostRoute) []clash {
 	var out []clash
+	usable := comparableRoutes(routes)
 	for _, d := range nets {
 		_, dn, err := net.ParseCIDR(d.Subnet)
 		if err != nil || dn.IP.To4() == nil {
 			continue
 		}
-		for _, r := range routes {
-			rn, ok := comparableRoute(r.Prefix)
-			if ok && overlaps(dn, rn) {
-				out = append(out, clash{d, r})
+		for _, r := range usable {
+			if overlaps(dn, r.n) {
+				out = append(out, clash{d, r.route})
 				break
 			}
 		}
@@ -103,20 +107,61 @@ func subnetClashes(nets []DockerNetwork, routes []HostRoute) []clash {
 	return out
 }
 
-func comparableRoute(prefix string) (*net.IPNet, bool) {
-	_, n, err := net.ParseCIDR(prefix)
-	if err != nil || n.IP.To4() == nil {
-		return nil, false
+// comparableRoutes keeps the routes that can meaningfully clash with a docker
+// network.
+//
+// Dropped: anything shorter than /8, which is a default route in pieces (a
+// full-tunnel VPN installs 0.0.0.0/1 and 128.0.0.0/1 instead of replacing
+// 0.0.0.0/0, and those overlap everything); loopback, link-local, multicast
+// and broadcast; and a /32 that lies inside a wider route on the same
+// interface, which is that interface's own address or broadcast.
+//
+// Kept: any other /32. A split-tunnel VPN pushes those for single corporate
+// hosts, a DNS server say, and a docker network over one cuts it off.
+type routeNet struct {
+	route HostRoute
+	n     *net.IPNet
+}
+
+func comparableRoutes(routes []HostRoute) []routeNet {
+	type parsed struct {
+		n     *net.IPNet
+		r     HostRoute
+		ifc   string
+		ones  int
+		valid bool
 	}
-	ones, _ := n.Mask.Size()
-	if ones == 0 || ones == 32 {
-		return nil, false
+	all := make([]parsed, 0, len(routes))
+	for _, r := range routes {
+		_, n, err := net.ParseCIDR(r.Prefix)
+		if err != nil || n.IP.To4() == nil {
+			continue
+		}
+		ones, _ := n.Mask.Size()
+		ip := n.IP.To4()
+		ok := ones >= 8 && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsMulticast() && ip[0] < 224
+		all = append(all, parsed{n, r, r.Interface, ones, ok})
 	}
-	ip := n.IP.To4()
-	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip[0] >= 224 {
-		return nil, false
+	var out []routeNet
+	for _, p := range all {
+		if !p.valid {
+			continue
+		}
+		if p.ones == 32 {
+			covered := false
+			for _, q := range all {
+				if q.valid && q.ones < 32 && q.ifc == p.ifc && q.n.Contains(p.n.IP) {
+					covered = true
+					break
+				}
+			}
+			if covered {
+				continue
+			}
+		}
+		out = append(out, routeNet{p.r, p.n})
 	}
-	return n, true
+	return out
 }
 
 func overlaps(a, b *net.IPNet) bool {
@@ -134,10 +179,8 @@ func freePools(nets []DockerNetwork, routes []HostRoute, n int) []string {
 			taken = append(taken, nn)
 		}
 	}
-	for _, r := range routes {
-		if nn, ok := comparableRoute(r.Prefix); ok {
-			taken = append(taken, nn)
-		}
+	for _, r := range comparableRoutes(routes) {
+		taken = append(taken, r.n)
 	}
 	var cands []string
 	for second := 201; second <= 250; second++ {

@@ -25,6 +25,20 @@ useful than saying where the real one is.
   second. A supervisor dying a few seconds after each start used up the 10 restarts per
   hour in under a minute, and then the watchdog gave up. A run shorter than a minute now
   counts as another crash in a row, so the delay doubles from 1 to 30 seconds.
+- **`skrog doctor`'s subnet check from 0.16.0 is more accurate** (found in a code review).
+  - **Full-tunnel VPNs:** many install `0.0.0.0/1` and `128.0.0.0/1` instead of a
+    default route. Those overlap everything, so every docker network was flagged, and
+    no free range could be suggested. Routes shorter than `/8` are now ignored.
+  - **Single-host VPN routes:** a split-tunnel VPN's `/32` route, for a corporate DNS
+    server say, was ignored. It now counts, except an interface's own address.
+  - **Unreadable routes:** if Windows' route table can't be read, the check now skips
+    instead of reporting no overlap. The read gives up after 15 seconds, so a hung WMI
+    no longer hangs `skrog doctor`.
+  - **Its advice:** it no longer says to run `skrog restart` after `config set`, which
+    already restarts a running engine. docs/vpn.md said the same and is corrected.
+- **`skrog doctor`'s VPN advice no longer says to switch to mirrored networking when
+  `~/.wslconfig` already has it.** It says to run `wsl --shutdown` if the setting
+  hasn't taken effect yet.
 
 ### Security
 

@@ -46,7 +46,7 @@ Run `skrog <command> --help` for the same text in your terminal.
 - [`use`](#use) — point docker at a target: the shared engine, a named engine, or a remote
 - [`upgrade`](#upgrade) — am I current? app, engine and bundled CLI in one answer
 - [`wsl-integrate`](#wsl-integrate) — point docker inside your own WSL distros at the engine
-- [`wsl-config`](#wsl-config) — right-size the WSL2 VM: show and apply ~/.wslconfig sizing, with consent
+- [`wsl-config`](#wsl-config) — show and apply ~/.wslconfig sizing, virtiofs and networking mode, with consent
 - [`version`](#version) — report every component version and which docker.exe is active
 
 ## Exit codes
@@ -1497,7 +1497,7 @@ Exit codes: 0 ok, 1 error, 2 usage.
 
 ## wsl-config
 
-right-size the WSL2 VM: show and apply ~/.wslconfig sizing, with consent
+show and apply ~/.wslconfig sizing, virtiofs and networking mode, with consent
 
 ```
 usage: skrog wsl-config [show|apply] [--yes] [--json]

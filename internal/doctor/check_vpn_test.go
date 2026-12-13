@@ -129,3 +129,26 @@ func TestCheckVPNWithoutRecommendedMTUStillGivesACommand(t *testing.T) {
 		t.Errorf("remedy should still name the command:\n%s", got.Remedy)
 	}
 }
+
+// When ~/.wslconfig already asks for mirrored networking, the advice must not
+// be to switch to it.
+func TestCheckVPNDoesNotAdviseMirroredWhenAlreadySet(t *testing.T) {
+	f := Facts{
+		WSLNetworkingMode: "mirrored",
+		VPNs: []vpnfingerprint.Match{{
+			Fingerprint: vpnfingerprint.Fingerprint{
+				Name:      "Palo Alto GlobalProtect",
+				MTU:       1400,
+				WSLConfig: map[string]string{"networkingMode": "mirrored"},
+			},
+			Adapter: vpnfingerprint.Adapter{Name: "Ethernet 4", Description: "PANGP", Up: true},
+		}},
+	}
+	got := checkVPN().Run(f)
+	if strings.Contains(got.Remedy, "config set wsl.networking-mode mirrored") {
+		t.Errorf("advises switching to mirrored, which is already set:\n%s", got.Remedy)
+	}
+	if !strings.Contains(got.Remedy, "already sets mirrored") {
+		t.Errorf("remedy does not say mirrored is already set:\n%s", got.Remedy)
+	}
+}

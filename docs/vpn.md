@@ -190,8 +190,8 @@ names each overlap:
 
 The ranges it suggests are ones that overlap nothing on this machine; with
 `10.0.0.0/8` routed, it suggests ranges high in `192.168` instead. Both
-settings are engine settings, validated like the others, and apply on `skrog
-restart`. A network that already exists keeps its subnet until it is
+settings are engine settings, validated like the others, and `config set`
+restarts a running engine to apply them. A network that already exists keeps its subnet until it is
 recreated, so run `docker compose down` and `up` for a compose project.
 
 ## Why the global settings stay advisory
