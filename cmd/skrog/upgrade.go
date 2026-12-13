@@ -18,6 +18,7 @@ import (
 	"github.com/wslkit/skrog/internal/release"
 	"github.com/wslkit/skrog/internal/selfexe"
 	"github.com/wslkit/skrog/internal/supervise"
+	tgt "github.com/wslkit/skrog/internal/target"
 	"github.com/wslkit/skrog/internal/upgrade"
 )
 
@@ -59,8 +60,10 @@ as it was.
   --force     replace the binary even when a package manager owns this install
 
 --apply replaces the files. skrog.exe and skrogw.exe take effect immediately,
-because a running supervisor is restarted onto the new binary along with its
-watchdog; skrogtray.exe takes effect when the tray next starts. The command
+because every running supervisor, the default engine's and each named engine's,
+is restarted onto the new binary along with its watchdog; skrogtray.exe takes
+effect when the tray next starts, and a second upgrade before then is refused
+until the tray is quit. The command
 says which is which rather than implying it all swapped.
 
 Why this is not just a convenience: the engines `+"`skrog engine upgrade`"+` can
@@ -502,11 +505,26 @@ func applyApp(version, stateDir string) int {
 	}
 	fmt.Printf("  replaced %s in %s\n", strings.Join(res.Replaced, ", "), dir)
 
-	if code := restartOntoNewBinary(supervisorRestart{
-		held:    func() bool { return supervise.Held(stateDir) },
-		recycle: func() int { return recycleSupervisor(stateDir) },
-		start:   func() error { return startWithBinary(exe, stateDir) },
-	}); code != exitOK {
+	// Every engine's supervisor runs skrog.exe, the named engines' too (#539).
+	// Only the one this command was pointed at used to be restarted, so a
+	// named engine kept serving from skrog.exe.old until its next logon,
+	// although the help says skrog.exe takes effect immediately.
+	code := exitOK
+	for _, dir := range engineStateDirs(stateDir) {
+		dir := dir
+		if name, ok := tgt.NameOf(dir); ok && supervise.Held(dir) {
+			fmt.Printf("  engine %q:\n", name)
+		}
+		if c := restartOntoNewBinary(supervisorRestart{
+			held:    func() bool { return supervise.Held(dir) },
+			recycle: func() int { return recycleSupervisor(dir) },
+			start:   func() error { return startWithBinary(exe, dir) },
+			scope:   stateDirFlag(dir),
+		}); c != exitOK && code == exitOK {
+			code = c
+		}
+	}
+	if code != exitOK {
 		return code
 	}
 
@@ -525,6 +543,30 @@ type supervisorRestart struct {
 	held    func() bool
 	recycle func() int
 	start   func() error
+	// scope is appended to the commands the failure messages suggest, so
+	// they name the engine that failed: "" for the default engine.
+	scope string
+}
+
+// engineStateDirs is the default engine's state dir under stateDir's base,
+// then each named engine's, in name order.
+func engineStateDirs(stateDir string) []string {
+	base := tgt.BaseOf(stateDir)
+	dirs := []string{base}
+	names, _ := tgt.List(base)
+	for _, n := range names {
+		dirs = append(dirs, tgt.For(base, n).StateDir)
+	}
+	return dirs
+}
+
+// stateDirFlag is the --state-dir a suggested command needs to reach the
+// engine in dir: none for the default engine.
+func stateDirFlag(dir string) string {
+	if _, ok := tgt.NameOf(dir); !ok {
+		return ""
+	}
+	return fmt.Sprintf(" --state-dir %q", dir)
 }
 
 // restartOntoNewBinary moves a running supervisor onto the binary that was
@@ -543,12 +585,12 @@ func restartOntoNewBinary(r supervisorRestart) int {
 	fmt.Println("  restarting the supervisor onto the new binary")
 	if code := r.recycle(); code != exitOK {
 		fmt.Fprintln(os.Stderr,
-			"skrog: the binaries are new but the old supervisor did not stop; run `skrog restart --supervisor`")
+			"skrog: the binaries are new but the old supervisor did not stop; run `skrog restart --supervisor"+r.scope+"`")
 		return code
 	}
 	if err := r.start(); err != nil {
 		fmt.Fprintf(os.Stderr,
-			"skrog: the binaries are new but the supervisor did not come back (%v); run `skrog start`\n", err)
+			"skrog: the binaries are new but the supervisor did not come back (%v); run `skrog start%s`\n", err, r.scope)
 		return exitError
 	}
 	return exitOK

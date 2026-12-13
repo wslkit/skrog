@@ -2,6 +2,7 @@ package upgrade
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -77,12 +78,11 @@ func (f *Fetcher) Stage(ctx context.Context, version, arch, dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, asset)
-	if err := os.WriteFile(tmp, zipBytes, 0o644); err != nil {
-		return err
-	}
-	defer os.Remove(tmp)
-	return extractBinaries(tmp, dir)
+	// Extracted from the bytes that were hashed. The zip used to be written to
+	// dir and read back, so what was extracted was whatever the file held by
+	// then, not what had been verified: a gap only another account with write
+	// access to dir could use, but nothing needed it.
+	return extractBinaries(asset, zipBytes, dir)
 }
 
 func (f *Fetcher) get(ctx context.Context, url string) ([]byte, error) {
@@ -136,12 +136,11 @@ func matchBinary(base string) (string, bool) {
 // extractBinaries pulls just the executables out of the release zip. The zip
 // also carries LICENSE and README, which an upgrade has no business writing
 // over the installed copies.
-func extractBinaries(zipPath, dir string) error {
-	zr, err := zip.OpenReader(zipPath)
+func extractBinaries(asset string, zipBytes []byte, dir string) error {
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
 	if err != nil {
-		return err
+		return fmt.Errorf("reading %s: %w", asset, err)
 	}
-	defer zr.Close()
 
 	found := 0
 	for _, entry := range zr.File {
@@ -172,7 +171,7 @@ func extractBinaries(zipPath, dir string) error {
 		found++
 	}
 	if found == 0 {
-		return fmt.Errorf("%s contained none of %v", filepath.Base(zipPath), Binaries)
+		return fmt.Errorf("%s contained none of %v", asset, Binaries)
 	}
 	return nil
 }

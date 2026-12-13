@@ -48,6 +48,15 @@ useful than saying where the real one is.
   record its finish time when the supervisor stops, but the process exited without
   waiting for that, so the time was lost and the new supervisor started a full prune
   on its first check. The supervisor now waits up to 10 seconds for it.
+- **`skrog upgrade --apply` now restarts named engines' supervisors too** (found in a
+  code review). It restarted only the default engine's, so a named engine (`skrog
+  target create`) kept running the old `skrog.exe` until its next logon, although the
+  help says the new one takes effect immediately.
+- **A second `skrog upgrade --apply` before the tray restarts says what to do** (found in
+  a code review). The tray moves onto a new build only when it next starts, so the
+  previous upgrade's `skrogtray.exe.old` is still running and can't be replaced. The
+  upgrade rolled back with "moving skrogtray.exe aside: Access is denied"; it now says
+  to quit the tray, or sign out and back in, and run the upgrade again.
 - **The audit log and the Event Log no longer go quiet without saying so** (found in a
   code review). A record that couldn't be written, because of a full disk or a stopped
   Event Log service, was dropped with nothing logged; the supervisor log now says when
