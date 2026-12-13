@@ -167,8 +167,9 @@ The SHA-256 pin is always enforced. The signature check is opt-in:
 skrog config set install.verify-signature on
 ```
 
-From then on, every install and `skrog engine upgrade` verifies the rootfs
-signature before importing, and **refuses** if it cannot — verification that
+From then on, every install (`--config` included), `skrog engine upgrade`,
+`skrog engine rollback` and the engine step of `skrog upgrade` checks the rootfs
+signature before using it, and **refuses** if it cannot — verification that
 silently does nothing is the failure this exists to prevent. Three refusals,
 each with its own message because each needs a different action:
 
@@ -179,8 +180,15 @@ each with its own message because each needs a different action:
   and any rootfs you built yourself.
 - **the signed checksum does not match the tarball** — the interesting one.
 
-`--no-verify-signature` skips the check for a single install and logs that it
-did. An unlogged bypass of a security check would be worse than not having one.
+`--no-verify-signature` skips the check for a single `install` or
+`engine upgrade` and logs that it did. An unlogged bypass of a security check
+would be worse than not having one.
+
+One more exception: when an upgraded engine fails to come back, the automatic
+restore puts the previous engine back on its SHA-256 pin alone. It was running
+a minute earlier, and refusing it would leave no engine at all. Before 0.16.2
+only `skrog install` checked the signature, although this page already said
+upgrades did.
 
 Air-gapped installs (`--offline`) have no transparency log to reach, which is
 the other reason the check is opt-in rather than default-on.

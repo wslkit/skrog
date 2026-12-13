@@ -12,6 +12,17 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Security
+
+- **`install.verify-signature on` now covers engine upgrades** (found in a code review). Only
+  `skrog install` checked the rootfs signature. `skrog engine upgrade`, `skrog engine
+  rollback`, the engine step of `skrog upgrade` and `skrog install --config` checked only
+  the SHA-256 pin, although docs/security.md said upgrades were verified too. They now
+  check the signature after downloading and before anything reaches the engine, and
+  refuse as install does. `engine upgrade --no-verify-signature` skips it for one run,
+  with a warning. The automatic restore after a failed upgrade still relies on the pin
+  alone, so that it can always put the previous engine back.
+
 ## [0.16.1] — 2026-12-12
 
 A fix release with one security fix. `skrog uninstall` no longer deletes everything in

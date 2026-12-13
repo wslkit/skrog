@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wslkit/skrog/internal/config"
 	"github.com/wslkit/skrog/internal/engineupgrade"
 	"github.com/wslkit/skrog/internal/provision"
 	"github.com/wslkit/skrog/internal/release"
@@ -182,13 +183,14 @@ func runEngineUpgrade(args []string, rollback bool) int {
 	}
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	var (
-		stateDir   = fs.String("state-dir", "", "override Skrog's state directory")
-		to         = fs.String("to", "", "engine version to move to (default: the manifest's default engine)")
-		rootfsURL  = fs.String("rootfs-url", "", "override the rootfs URL (development)")
-		rootfsSHA  = fs.String("rootfs-sha256", "", "expected rootfs SHA-256; required with --rootfs-url")
-		dryRun     = fs.Bool("dry-run", false, "print the plan and change nothing")
-		asJSON     = fs.Bool("json", false, "emit machine-readable JSON")
-		waitEngine = fs.Duration("timeout", 2*time.Minute, "how long to wait for the engine after the swap")
+		stateDir    = fs.String("state-dir", "", "override Skrog's state directory")
+		to          = fs.String("to", "", "engine version to move to (default: the manifest's default engine)")
+		rootfsURL   = fs.String("rootfs-url", "", "override the rootfs URL (development)")
+		rootfsSHA   = fs.String("rootfs-sha256", "", "expected rootfs SHA-256; required with --rootfs-url")
+		dryRun      = fs.Bool("dry-run", false, "print the plan and change nothing")
+		asJSON      = fs.Bool("json", false, "emit machine-readable JSON")
+		waitEngine  = fs.Duration("timeout", 2*time.Minute, "how long to wait for the engine after the swap")
+		noVerifySig = fs.Bool("no-verify-signature", false, "skip the rootfs signature check that install.verify-signature turns on (the SHA-256 pin still applies)")
 	)
 	fs.Usage = func() {
 		if rollback {
@@ -289,6 +291,19 @@ flags:
 			return false
 		},
 	}
+	// install.verify-signature covers upgrades and rollbacks too: a fleet that
+	// turned it on expects every rootfs that reaches the engine checked, not
+	// only the first one. --no-verify-signature skips it for one run, out loud.
+	if c, err := config.Load(opts.StateDir); err == nil && c.VerifySignature {
+		if *noVerifySig {
+			cliLogger(false).Warn("skipping the rootfs signature check (--no-verify-signature); " +
+				"the SHA-256 pin is still enforced")
+		} else {
+			r.Verify = func(ctx context.Context, url, tarball string) error {
+				return p.VerifyRootfsSignature(ctx, opts, url, tarball)
+			}
+		}
+	}
 	// Restoring is an upgrade in the other direction, so it reuses everything
 	// above rather than being a second code path that can rot.
 	r.Restore = func(ctx context.Context, previous string) error {
@@ -297,6 +312,10 @@ flags:
 			return err
 		}
 		_, err = (&engineupgrade.Runner{
+			// No Verify: this puts back the engine that was running a minute
+			// ago, under its SHA-256 pin. Refusing it because, say, it predates
+			// signing would leave no engine at all. `skrog engine rollback`,
+			// asked for on purpose, does verify.
 			WSL: r.WSL, Fetcher: r.Fetcher, Stop: r.Stop, Start: r.Start, Healthy: r.Healthy,
 		}).Run(ctx, engineupgrade.Options{
 			StateDir: opts.StateDir, Distro: distro, Target: prev,

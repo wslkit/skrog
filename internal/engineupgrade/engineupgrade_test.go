@@ -639,3 +639,44 @@ func TestUpgradeFailureNamesTheFileAndSurvivesSilence(t *testing.T) {
 		t.Errorf("copy command does not name the file it is installing:\n%s", copyCmd)
 	}
 }
+
+// install.verify-signature applies to upgrades: Verify sees the target's URL
+// and the fetched tarball, and a refusal stops the upgrade before the engine
+// is touched.
+func TestVerifyRunsAfterFetchAndARefusalTouchesNothing(t *testing.T) {
+	dir := t.TempDir()
+	src := makeRootfs(t, dir, map[string]string{"dockerd": "new"})
+	d := &fakeDistro{version: "Docker version 29.7.2, build abcdef"}
+	r, events := runner(t, d, &fakeFetcher{tarball: src})
+	o := opts(t, dir)
+
+	var gotURL, gotTarball string
+	r.Verify = func(_ context.Context, url, tarball string) error {
+		gotURL, gotTarball = url, tarball
+		if _, err := os.Stat(tarball); err != nil {
+			t.Errorf("Verify ran before the tarball was fetched: %v", err)
+		}
+		return errors.New("no signature for this rootfs")
+	}
+	if _, err := r.Run(context.Background(), o); err == nil || !strings.Contains(err.Error(), "no signature") {
+		t.Fatalf("Run = %v, want the verifier's refusal", err)
+	}
+	if gotURL != o.Target.URL || gotTarball == "" {
+		t.Errorf("Verify got url=%q tarball=%q, want the target URL and the fetched file", gotURL, gotTarball)
+	}
+	if len(*events) != 0 {
+		t.Errorf("the engine was touched after a signature refusal: %v", *events)
+	}
+	if len(d.calls) != 0 {
+		t.Errorf("binaries were copied after a signature refusal: %v", d.calls)
+	}
+
+	r.Verify = func(context.Context, string, string) error { return nil }
+	rep, err := r.Run(context.Background(), o)
+	if err != nil {
+		t.Fatalf("Run with a passing verifier: %v", err)
+	}
+	if !strings.Contains(strings.Join(rep.Steps, "\n"), "verified the rootfs signature") {
+		t.Errorf("steps do not record the signature check: %v", rep.Steps)
+	}
+}

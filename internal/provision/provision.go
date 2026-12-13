@@ -1621,3 +1621,12 @@ func removeDataDir(dir string) error {
 	}
 	return nil
 }
+
+// VerifyRootfsSignature checks a downloaded rootfs's cosign signature the way
+// an install with install.verify-signature does, for callers that fetch a
+// rootfs themselves: `skrog engine upgrade` and rollback.
+func (p *Provisioner) VerifyRootfsSignature(ctx context.Context, opts Options, url, tarball string) error {
+	opts = opts.withDefaults()
+	opts.RootfsURL = url
+	return p.verifyRootfsSignature(ctx, opts, tarball)
+}
