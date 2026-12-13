@@ -2669,10 +2669,27 @@ func processesIn(t *testing.T, dir string) map[string]bool {
 	if err != nil {
 		t.Logf("listing processes: %v\n%s", err, out)
 	}
+	// Compared by the last three path elements, not the whole path: the
+	// runner's TEMP is an 8.3 short path (C:\Users\RUNNER~1\...) while
+	// Windows reports a process's image by its long one, so a full comparison
+	// never matched. The suite's TempDir name keeps the tail unique.
+	tail := func(p string) string {
+		parts := strings.Split(strings.ToLower(filepath.Clean(p)), string(filepath.Separator))
+		if len(parts) > 3 {
+			parts = parts[len(parts)-3:]
+		}
+		return strings.Join(parts, `\`)
+	}
+	want := tail(dir)
 	found := map[string]bool{}
+	var all []string
 	for _, line := range strings.Split(strings.ReplaceAll(string(out), "\r", ""), "\n") {
 		exe, cmdline, ok := strings.Cut(line, "|")
-		if !ok || !strings.EqualFold(filepath.Dir(exe), dir) {
+		if !ok {
+			continue
+		}
+		all = append(all, exe+" "+cmdline)
+		if tail(filepath.Dir(exe)) != want {
 			continue
 		}
 		name := strings.ToLower(filepath.Base(exe))
@@ -2680,6 +2697,9 @@ func processesIn(t *testing.T, dir string) map[string]bool {
 			name = "skrog.exe supervise"
 		}
 		found[name] = true
+	}
+	if len(found) == 0 {
+		t.Logf("no skrog process runs from %s; all skrog processes:\n%s", dir, strings.Join(all, "\n"))
 	}
 	return found
 }
