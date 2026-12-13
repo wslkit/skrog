@@ -693,11 +693,15 @@ func (p *Provisioner) writeDistroFileThen(ctx context.Context, opts Options, pat
 	if err != nil {
 		return err
 	}
-	cmd := "mkdir -p \"$(dirname " + path + ")\" && cp '" + mnt + "' " + path
+	// Both paths reach the script as arguments, never spliced into it. The
+	// temp file lives under the state dir, which is under the user's profile,
+	// so a name like C:\Users\O'Brien used to end the quoting early and fail
+	// every file this writes (proxy env, CA bundle, GPU specs).
+	cmd := `mkdir -p "$(dirname "$2")" && cp "$1" "$2"`
 	if then != "" {
 		cmd += " && " + then
 	}
-	_, err = p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c", cmd)
+	_, err = p.wsl().Exec(ctx, opts.Distro, "root", "sh", "-c", cmd, "sh", mnt, path)
 	return err
 }
 

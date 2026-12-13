@@ -194,6 +194,12 @@ func (r *Runner) Run(ctx context.Context, opts Options) (Report, error) {
 	if opts.Target.Ref == "" {
 		return rep, errors.New("engineupgrade: no target engine")
 	}
+	// The ref names a directory under the state dir, which is removed on the
+	// way out: only plain characters, so it can never climb out of it.
+	if !validRef(opts.Target.Ref) {
+		return rep, fmt.Errorf("engineupgrade: %q is not a usable engine ref "+
+			"(letters, digits and . _ + - only)", opts.Target.Ref)
+	}
 	if opts.From != "" && opts.From == opts.Target.Ref {
 		return rep, &ErrSameVersion{Ref: opts.From}
 	}
@@ -326,18 +332,24 @@ func (r *Runner) install(ctx context.Context, opts Options, staging string, name
 	}
 	// install(1) writes to a temp name and renames, so a binary is never
 	// half-written even if the copy is interrupted.
-	var b strings.Builder
-	b.WriteString("set -e; ")
+	//
+	// The script is fixed text; every name and path reaches it as a
+	// positional argument, never spliced into it. Go's %q is not shell
+	// quoting: inside sh's double quotes "$" and "`" still expand, so a
+	// state dir or rootfs name holding "$(...)" ran as root here.
+	//
+	// Each file is named before it is copied, so a failure says WHICH one it
+	// died on (#483). `set -e` stops at the first error, so the last name in
+	// the output is the one that failed. Exec returns combined output, so
+	// this is captured; and on the path that works nobody sees it, because
+	// nobody sees a successful upgrade's transcript.
+	const script = `set -e; while [ "$#" -gt 0 ]; do ` +
+		`echo "installing $1 -> $(dirname "$3")"; install -m 0755 "$2" "$3"; shift 3; done`
+	args := []string{"sh", "-c", script, "sh"}
 	for _, n := range names {
-		// Each file is named before it is copied, so a failure says WHICH one
-		// it died on (#483). `set -e` stops at the first error, so the last
-		// name in the output is the one that failed. Exec returns combined
-		// output, so this is captured; and on the path that works nobody sees
-		// it, because nobody sees a successful upgrade's transcript.
-		fmt.Fprintf(&b, "echo %q; ", "installing "+n+" -> "+destDirFor(n))
-		fmt.Fprintf(&b, "install -m 0755 %q %q; ", mnt+"/"+n, destDirFor(n)+"/"+n)
+		args = append(args, n, mnt+"/"+n, destDirFor(n)+"/"+n)
 	}
-	out, err := r.WSL.Exec(ctx, opts.Distro, "root", "sh", "-c", b.String())
+	out, err := r.WSL.Exec(ctx, opts.Distro, "root", args...)
 	if err != nil {
 		return fmt.Errorf("copying binaries into %s: %w: %s", opts.Distro, err, describeOutput(out))
 	}
@@ -534,4 +546,21 @@ func brief(err error) string {
 		line = line[:max] + "…"
 	}
 	return line + " (see `skrog logs --source dockerd`)"
+}
+
+// validRef reports whether ref is safe as a single path element: non-empty,
+// not "." or "..", and made only of letters, digits and . _ + -.
+func validRef(ref string) bool {
+	if ref == "" || ref == "." || ref == ".." {
+		return false
+	}
+	for _, c := range ref {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9',
+			c == '.', c == '_', c == '+', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }

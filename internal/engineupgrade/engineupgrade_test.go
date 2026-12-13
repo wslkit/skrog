@@ -22,11 +22,15 @@ type fakeDistro struct {
 	// versionErr makes the dockerd --version probe fail, which is what the
 	// "confirm the swap took" step has to survive without reporting a blank.
 	versionErr error
+	// argv records each call's arguments as given, for tests that need to
+	// tell the script apart from the values passed to it.
+	argv [][]string
 }
 
 func (f *fakeDistro) Exec(_ context.Context, _, _ string, args ...string) (string, error) {
-	cmd := args[len(args)-1]
+	cmd := strings.Join(args, " ")
 	f.calls = append(f.calls, cmd)
+	f.argv = append(f.argv, append([]string(nil), args...))
 	if strings.Contains(cmd, "dockerd") && strings.Contains(cmd, "--version") {
 		return f.version, f.versionErr
 	}
@@ -594,13 +598,13 @@ func TestUpgradeInstallsTheEmulatorInUsrBin(t *testing.T) {
 	if copyCmd == "" {
 		t.Fatal("no install command was run")
 	}
-	if !strings.Contains(copyCmd, `"/usr/bin/qemu-aarch64"`) {
+	if !strings.Contains(copyCmd, " /usr/bin/qemu-aarch64") {
 		t.Errorf("emulator not installed into /usr/bin:\n%s", copyCmd)
 	}
-	if !strings.Contains(copyCmd, `"/usr/local/bin/dockerd"`) {
+	if !strings.Contains(copyCmd, " /usr/local/bin/dockerd") {
 		t.Errorf("dockerd not installed into /usr/local/bin:\n%s", copyCmd)
 	}
-	if strings.Contains(copyCmd, `"/usr/local/bin/qemu-aarch64"`) {
+	if strings.Contains(copyCmd, " /usr/local/bin/qemu-aarch64") {
 		t.Errorf("emulator installed beside the engine binaries, where nothing looks for it:\n%s", copyCmd)
 	}
 }
@@ -635,7 +639,7 @@ func TestUpgradeFailureNamesTheFileAndSurvivesSilence(t *testing.T) {
 			copyCmd = c
 		}
 	}
-	if !strings.Contains(copyCmd, "installing dockerd") {
+	if !strings.Contains(copyCmd, `echo "installing $1`) || !strings.Contains(copyCmd, " dockerd ") {
 		t.Errorf("copy command does not name the file it is installing:\n%s", copyCmd)
 	}
 }
@@ -678,5 +682,70 @@ func TestVerifyRunsAfterFetchAndARefusalTouchesNothing(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(rep.Steps, "\n"), "verified the rootfs signature") {
 		t.Errorf("steps do not record the signature check: %v", rep.Steps)
+	}
+}
+
+// Paths reach the copy script as arguments, never spliced into its text: a
+// state dir holding "$(...)" or a quote must not become shell syntax run as
+// root in the engine distro.
+func TestCopyScriptTakesPathsAsArguments(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "st$(touch pwned) o'k")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := makeRootfs(t, dir, map[string]string{"dockerd": "new"})
+	d := &fakeDistro{version: "Docker version 29.7.2, build abcdef"}
+	r, _ := runner(t, d, &fakeFetcher{tarball: src})
+	if _, err := r.Run(context.Background(), opts(t, dir)); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var argv []string
+	for _, a := range d.argv {
+		if len(a) > 2 && a[0] == "sh" && strings.Contains(a[2], "install -m") {
+			argv = a
+		}
+	}
+	if argv == nil {
+		t.Fatal("no copy command was run")
+	}
+	if strings.Contains(argv[2], "touch") || strings.Contains(argv[2], "o'k") {
+		t.Errorf("the state dir reached the script text:\n%s", argv[2])
+	}
+	var found bool
+	for _, a := range argv[3:] {
+		if strings.Contains(a, "$(touch pwned) o'k") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the staging path was not passed as an argument: %q", argv[3:])
+	}
+}
+
+// The ref names a directory under the state dir that is removed afterwards,
+// so anything that could climb out of it is refused before any work.
+func TestUnsafeRefsAreRefusedBeforeAnything(t *testing.T) {
+	for _, ref := range []string{"..", ".", `..\..\x`, "../x", "a/b", "29.8.0$(id)", "a b"} {
+		dir := t.TempDir()
+		d := &fakeDistro{}
+		f := &fakeFetcher{err: errors.New("fetched")}
+		r, events := runner(t, d, f)
+		o := opts(t, dir)
+		o.Target.Ref = ref
+		_, err := r.Run(context.Background(), o)
+		if err == nil || !strings.Contains(err.Error(), "not a usable engine ref") {
+			t.Errorf("ref %q: err = %v, want a refusal", ref, err)
+		}
+		if len(*events) != 0 || len(d.calls) != 0 {
+			t.Errorf("ref %q: work was done before the refusal: %v %v", ref, *events, d.calls)
+		}
+	}
+	for _, ref := range []string{"29.10.2-1", "29.7.2-4", "v1.2+build_3"} {
+		r, _ := runner(t, &fakeDistro{}, &fakeFetcher{err: errors.New("stop here")})
+		o := opts(t, t.TempDir())
+		o.Target.Ref = ref
+		if _, err := r.Run(context.Background(), o); err != nil && strings.Contains(err.Error(), "not a usable engine ref") {
+			t.Errorf("ref %q was refused: %v", ref, err)
+		}
 	}
 }
