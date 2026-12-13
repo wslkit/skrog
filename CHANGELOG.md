@@ -23,6 +23,15 @@ useful than saying where the real one is.
   can finish. A relative `--data-dir` is recorded as an absolute path, so an uninstall
   run from another folder removes the same one.
 
+### Security
+
+- **`deny-engine-socket` now refuses mounts under `/proc`** (#647). A
+  container started with `-v /proc/1/root:/host` got the engine distro's whole
+  filesystem, `docker.sock` included, and could use it to start a privileged container
+  the policy gate never sees. Paths under `/proc`, and the `/dev/fd` and `/dev/std*`
+  links into it, now count as reaching the socket, including through `..` after them.
+  Only rule sets with `deny-engine-socket` and without `allow-bind-sources` were open.
+
 ## [0.16.0] — 2026-12-12
 
 A networking and visibility release. `skrog doctor` finds docker networks that overlap

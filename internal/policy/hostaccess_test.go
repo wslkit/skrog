@@ -106,6 +106,13 @@ func TestDenyEngineSocket(t *testing.T) {
 			`{"HostConfig":{"Binds":["/mnt/wsl/skrog-engine/docker.sock:/s"]}}`,
 			`{"HostConfig":{"Binds":["/mnt:/m"]}}`,
 			`{"HostConfig":{"Binds":["/srv/../run/docker.sock:/s"]}}`,
+			// /proc/<pid>/root is the engine distro's root, socket included.
+			`{"HostConfig":{"Binds":["/proc/1/root:/host"]}}`,
+			`{"HostConfig":{"Binds":["/proc/self/root/run:/r"]}}`,
+			`{"HostConfig":{"Binds":["/proc:/hostproc"]}}`,
+			`{"HostConfig":{"Binds":["/proc/1/cwd:/c"]}}`,
+			`{"HostConfig":{"Binds":["/dev/fd/../root:/h"]}}`,
+			`{"HostConfig":{"Mounts":[{"Type":"bind","Source":"/proc/1/root","Target":"/h"}]}}`,
 			// A named pipe is the engine socket once the bridge rewrites it (#164).
 			`{"HostConfig":{"Binds":["//./pipe/docker_engine:/var/run/docker.sock"]}}`,
 			`{"HostConfig":{"Binds":["\\\\.\\pipe\\skrog_engine:/var/run/docker.sock"]}}`,
@@ -123,7 +130,7 @@ func TestDenyEngineSocket(t *testing.T) {
 
 func TestDenyEngineSocketJudgesVolumeCreate(t *testing.T) {
 	r := Rules{DenyEngineSocket: true}
-	for _, dev := range []string{"/run", "/var/run/docker.sock", "/"} {
+	for _, dev := range []string{"/run", "/var/run/docker.sock", "/", "/proc/1/root"} {
 		body := map[string]any{"Driver": "local", "DriverOpts": map[string]any{"type": "none", "o": "bind", "device": dev}}
 		if _, denied := r.DenyVolumeCreate(body); !denied {
 			t.Errorf("a volume on %s should be denied", dev)

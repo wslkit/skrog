@@ -260,8 +260,14 @@ or `ReadonlyPaths`, because a list there replaces the engine's protected paths
 rather than adding to them. The docker CLI never sends either.
 
 **`deny-engine-socket`** refuses a mount of dockerd's or containerd's socket,
-of a directory holding one (`/run`, `/var/run`, `/`), and of anything under
-`/mnt/wsl`, where `skrog wsl-integrate` shares the socket. A Windows named pipe
+of a directory holding one (`/run`, `/var/run`, `/`), of anything under
+`/mnt/wsl`, where `skrog wsl-integrate` shares the socket, and of anything
+under `/proc` or the `/dev/fd` and `/dev/std*` links into it, because
+`/proc/<pid>/root` is the engine's whole filesystem. Before 0.16.1,
+`-v /proc/1/root:/host` got past this rule. It judges the path as written and
+does not follow symlinks, so a container that can write to an engine-distro
+path could plant a link there for a later one to mount; `allow-bind-sources`,
+which refuses engine-distro paths outright, closes that. A Windows named pipe
 counts, because the bridge mounts the engine socket for it
 ([#164](https://github.com/wslkit/skrog/issues/164)). So do volumes whose
 `device` is one of those paths, whether made with `docker volume create` or by

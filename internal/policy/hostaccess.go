@@ -244,12 +244,30 @@ var engineSocketPaths = []string{
 // distro, so the engine distro sees it too.
 const sharedWSLDir = "/mnt/wsl"
 
+// procPaths reach every process's view of the filesystem: /proc/<pid>/root
+// is the engine distro's root, with the engine socket under it, and runc
+// follows that link when it mounts. /dev/fd and /dev/std* are links into
+// /proc/self (#647).
+var procPaths = []string{"/proc", "/dev/fd", "/dev/stdin", "/dev/stdout", "/dev/stderr"}
+
 // reachesEngineSocket reports whether a guest path is an engine socket or a
 // directory holding one. Mounting /run hands over /run/docker.sock as surely
-// as mounting the socket does, and mounting / hands over everything.
+// as mounting the socket does, and mounting / hands over everything. So does
+// anything under /proc, through /proc/<pid>/root.
+//
+// The judgement is on the path as written, cleaned but not resolved: a
+// symlink planted elsewhere in the engine distro by an earlier container with
+// a writable bind is not followed. allow-bind-sources, which refuses engine
+// paths outright, closes that.
 func reachesEngineSocket(guest string) bool {
 	if guest == "" || !strings.HasPrefix(guest, "/") {
 		return false
+	}
+	// Every prefix of the path as written, not only the cleaned whole:
+	// "/dev/fd/../root" cleans to "/dev/root", but the kernel follows
+	// /dev/fd into /proc/self before it applies the "..".
+	if throughProc(guest) {
+		return true
 	}
 	p := path.Clean(guest)
 	for _, s := range engineSocketPaths {
@@ -356,4 +374,22 @@ func DescribeDevices(r Rules) string {
 		return fmt.Sprintf("devices only: %s", strings.Join(r.AllowDevices, ", "))
 	}
 	return ""
+}
+
+// throughProc reports whether any prefix of guest, as written, is one of
+// procPaths or lies under one.
+func throughProc(guest string) bool {
+	prefix := ""
+	for _, seg := range strings.Split(guest, "/") {
+		if seg == "" {
+			continue
+		}
+		prefix = path.Clean(prefix + "/" + seg)
+		for _, s := range procPaths {
+			if prefix == s || strings.HasPrefix(prefix, s+"/") {
+				return true
+			}
+		}
+	}
+	return false
 }
