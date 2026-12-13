@@ -19,6 +19,12 @@ useful than saying where the real one is.
   CA bundle, the GPU device specs) went through a shell command that quoted the path in
   single quotes. A profile like `C:\Users\O'Brien` ended the quoting early, and each of
   those writes failed with only a warning. Paths now reach the command as arguments.
+- **The watchdog now backs off when the supervisor keeps crashing** (found in a code
+  review). It counted crashes in a row against the 2-second threshold below which it
+  never restarts at all, so the count stayed at zero and every restart came after one
+  second. A supervisor dying a few seconds after each start used up the 10 restarts per
+  hour in under a minute, and then the watchdog gave up. A run shorter than a minute now
+  counts as another crash in a row, so the delay doubles from 1 to 30 seconds.
 
 ### Security
 
