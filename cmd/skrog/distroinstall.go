@@ -118,7 +118,7 @@ func virtiofsHint(transport, wslVersion string) string {
 		return ""
 	}
 	return `Windows folders are mounted over 9p. This WSL supports virtiofs, which reads
-about 4x faster (docs/vm-sizing.md). But until WSL fixes microsoft/WSL#41991,
+about 3x faster (docs/vm-sizing.md). But until WSL fixes microsoft/WSL#41991,
 a container running as a non-root user creates files there that it cannot
 write to, which breaks most dev containers. It is a machine-wide change, so
 it is yours to make:

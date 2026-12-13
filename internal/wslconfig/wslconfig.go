@@ -70,9 +70,9 @@ const (
 	// It belongs here rather than in doctor's advice, next to the networking
 	// keys, because it is the same KIND of setting as memory and processors:
 	// machine-wide, deliberate, and about how the VM performs rather than how
-	// it reaches the network. Measured on 2.9.11, a Windows folder
-	// bind-mounted into a container reads about 4x faster and lists a
-	// directory about 3x faster, with writes a modest and noisy gain.
+	// it reaches the network. Measured on WSL 3.1.0, a Windows folder
+	// bind-mounted into a container reads about 3x faster, writes about 2x
+	// faster, and handles many small files 2-3x faster (docs/vm-sizing.md).
 	KeyVirtiofs = "virtiofs"
 
 	// The networking keys (#540). Written only as the preset NetworkingPreset

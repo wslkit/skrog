@@ -48,6 +48,9 @@ useful than saying where the real one is.
 
 ### Changed
 
+- **virtiofs re-measured against 9p on WSL 3.1.0** (#523): reads 3.3×, many small files 2-3×,
+  writes 2.2× (no longer a wash), `ls -l` 1.7× (was 3.1×). docs/vm-sizing.md, doctor and the
+  install hint quote the new numbers.
 - **The `docker model` plugin is v1.2.11, built with Go 1.27.5** (#606), the same Go as
   the docker CLI that `skrog cli install` lays down beside it. Upstream has tagged
   v1.2.11 but not published a release for it. Against v1.2.10, registries whose token
