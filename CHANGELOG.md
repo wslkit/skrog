@@ -12,6 +12,16 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Security
+
+- **`allow-registries` now refuses `docker import <URL>`** (found in a code review). The
+  engine downloads that URL itself and turns the file into an image, but the policy
+  gate treated every import as a local tarball and let it through, so an image could
+  arrive from any host while the allowlist was set. A URL import is now refused whenever
+  `allow-registries` is set, whatever the host, because it isn't a registry pull. The
+  refusal leaves out the URL's user name, password and query string. `docker import
+  file.tar` is unaffected, like `docker load`.
+
 ## [0.16.2] — 2026-12-13
 
 A fix release with two security fixes from a code review. `install.verify-signature on`

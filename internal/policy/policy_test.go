@@ -659,3 +659,41 @@ func TestWatcherDenyUnattributableImageAllowsByDefault(t *testing.T) {
 		t.Error("Watcher refused without deny-unattributable-images set")
 	}
 }
+
+// `docker import <URL>` downloads an image from outside any registry, so an
+// allowlist refuses it whatever the host, and says nothing without one.
+func TestDenyImportNeedsAnAllowlistAndIgnoresTheHost(t *testing.T) {
+	if _, denied := (Rules{RequireDigest: true}).DenyImport("https://evil.example.com/x.tar"); denied {
+		t.Error("refused a URL import with no allow-registries")
+	}
+	r := Rules{AllowRegistries: []string{"registry.example.com"}}
+	for _, src := range []string{
+		"https://evil.example.com/x.tar",
+		"https://registry.example.com/x.tar", // an allowed registry's host is still not a pull
+		"evil.example.com/x.tar",             // dockerd puts http:// in front
+		" -",                                 // not dockerd's "-": it tries to fetch it
+	} {
+		if _, denied := r.DenyImport(src); !denied {
+			t.Errorf("allowed a URL import of %q with allow-registries set", src)
+		}
+	}
+}
+
+// The reason reaches the client, the audit log and the Event Log, so a
+// password or a signed query in the URL must not.
+func TestDenyImportRedactsTheURL(t *testing.T) {
+	r := Rules{AllowRegistries: []string{"registry.example.com"}}
+	reason, _ := r.DenyImport("https://alice:hunter2@files.example.com/x.tar?sig=abc123#frag")
+	for _, leak := range []string{"alice", "hunter2", "sig=", "abc123", "frag"} {
+		if strings.Contains(reason, leak) {
+			t.Errorf("reason leaks %q: %s", leak, reason)
+		}
+	}
+	if !strings.Contains(reason, "https://files.example.com/x.tar") {
+		t.Errorf("reason should still name where it was going: %s", reason)
+	}
+	reason, _ = r.DenyImport("http://[::1")
+	if strings.Contains(reason, "::1") {
+		t.Errorf("an unparseable URL was echoed: %s", reason)
+	}
+}

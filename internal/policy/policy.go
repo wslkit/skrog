@@ -30,6 +30,7 @@ package policy
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -616,6 +617,51 @@ func (r Rules) DenyPush(image string) (reason string, denied bool) {
 	return "", false
 }
 
+// DenyImport applies the registry allowlist to `docker import <URL>`, where the
+// daemon downloads an image from a URL instead of pulling it from a registry.
+//
+// With allow-registries set it is refused outright, whatever the host. The
+// allowlist names registries, and a URL import is not a registry pull even
+// when its host is one: it fetches an arbitrary file and turns it into an
+// image with no registry, digest or provenance behind it. Matching the host
+// against the list would let `https://allowed-registry/anything.tar` through
+// as if it were a pull.
+//
+// An import of a local tarball (`docker import file.tar`, fromSrc=-) is not
+// judged, for the same reason `docker load` is not: the bytes were already on
+// the machine.
+//
+// require-digest does not apply, as for push: with no allowlist it has nothing
+// to say about where an image comes from.
+func (r Rules) DenyImport(source string) (reason string, denied bool) {
+	if source == "" || len(r.AllowRegistries) == 0 {
+		return "", false
+	}
+	return fmt.Sprintf("policy does not allow docker import from a URL (%s): it downloads an "+
+		"image from outside any registry, and allow-registries is set (allowed: %s)",
+		redactURL(source), strings.Join(r.AllowRegistries, ", ")), true
+}
+
+// redactURL drops the user-info part of a URL, so a password in
+// `docker import https://user:pass@host/x.tar` does not reach the client's
+// error, the audit log or the Event Log. A value that does not parse as a URL
+// with a host is replaced entirely rather than echoed.
+func redactURL(s string) string {
+	src := s
+	if !strings.Contains(src, "://") {
+		// dockerd puts "http://" in front of a bare host; parse it the same way.
+		src = "http://" + src
+	}
+	u, err := url.Parse(src)
+	if err != nil || u.Host == "" {
+		return "an unparseable URL"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String()
+}
+
 // isHostPath distinguishes a bind source from a named volume in the legacy
 // "src:dst" form. Docker's rule: a source with no separator is a volume name.
 // A Windows drive letter counts as a path even though it carries a colon.
@@ -830,7 +876,7 @@ func (w *Watcher) DenyCreate(body map[string]any) (string, bool) {
 	return w.Rules().DenyCreate(body)
 }
 
-// DenyPull, DenyBuild and DenyPush make the Watcher a pipeproxy.ImageGate, so
+// DenyPull, DenyBuild, DenyPush and DenyImport make the Watcher a pipeproxy.ImageGate, so
 // the image rules reach pulls and pushes on BOTH backends (#334).
 //
 // Each carries the same unreadable-file refusal as DenyCreate: a rule file the
@@ -863,6 +909,13 @@ func (w *Watcher) DenyPush(image string) (string, bool) {
 		return unreadableRules(err), true
 	}
 	return w.Rules().DenyPush(image)
+}
+
+func (w *Watcher) DenyImport(source string) (string, bool) {
+	if err := w.Unavailable(); err != nil {
+		return unreadableRules(err), true
+	}
+	return w.Rules().DenyImport(source)
 }
 
 // DenyUnattributableImage makes the Watcher a pipeproxy.ProvenanceGate (#343).
