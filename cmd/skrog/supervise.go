@@ -424,7 +424,11 @@ flags:
 		Prune: autoPrune(dialer, log),
 	}
 	srv.Dialer = &demandDialer{sup: sup, inner: dialer}
-	go sup.Run(ctx)
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		sup.Run(ctx)
+	}()
 
 	// Statistics the CLI cannot see from outside this process (#179), flushed
 	// to a timestamped file so `skrog status --stats` can report both the
@@ -445,7 +449,9 @@ flags:
 	go runPortRelay(ctx, cfg, sup.Serving, dialer, distroUpstream(p, opts), log)
 
 	// The pipe server carries traffic; both stop together.
-	if err := srv.Serve(ctx, listener); err != nil {
+	err = srv.Serve(ctx, listener)
+	drainSupervisor(stop, runDone, supervisorDrain, log)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
 	}
@@ -1188,4 +1194,29 @@ func firstLineOf(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+// supervisorDrain bounds how long the process waits, once the pipe server has
+// stopped, for the reconcile loop to return. Run gives a scheduled prune
+// pruneGrace (5s) to record its completion; this leaves room for that plus a
+// tick already in flight.
+const supervisorDrain = 10 * time.Second
+
+// drainSupervisor ends the supervisor's loop and waits, up to limit, for it
+// to return.
+//
+// runSupervise used to return as soon as Serve did, with Run still running in
+// a goroutine nobody waited on. The process then exited underneath it, so the
+// prune grace period Run ends with (#423) never ran in production: a restart
+// or upgrade during a prune lost the prune's completion time, and the next
+// supervisor pruned again on its first healthy tick.
+func drainSupervisor(stop func(), done <-chan struct{}, limit time.Duration, log *slog.Logger) {
+	stop() // Serve may have returned on its own error, with ctx still live
+	select {
+	case <-done:
+	case <-time.After(limit):
+		if log != nil {
+			log.Warn("the supervisor loop did not finish in time; exiting anyway", "waited", limit)
+		}
+	}
 }

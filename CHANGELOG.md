@@ -43,6 +43,11 @@ useful than saying where the real one is.
   service blocked it, and with it every docker command waiting to wake the engine. The
   stop now gives up after 2 minutes and the container check after 30 seconds. Starting
   the engine isn't covered yet: its context also owns the process dockerd runs under.
+- **A restart during a scheduled prune no longer makes the next supervisor prune
+  again at once** (found in a code review). 0.8.0 gave a prune in progress 5 seconds to
+  record its finish time when the supervisor stops, but the process exited without
+  waiting for that, so the time was lost and the new supervisor started a full prune
+  on its first check. The supervisor now waits up to 10 seconds for it.
 - **The audit log and the Event Log no longer go quiet without saying so** (found in a
   code review). A record that couldn't be written, because of a full disk or a stopped
   Event Log service, was dropped with nothing logged; the supervisor log now says when
