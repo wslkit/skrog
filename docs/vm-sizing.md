@@ -94,17 +94,29 @@ modest gain with enough variance that it is fair to call them a wash.
 
 ### Side effects, checked rather than assumed
 
-| | virtiofs |
-|---|---|
-| `chmod` | **works** — `chmod 600` sticks, same as 9p's `metadata` option |
-| symlinks | work |
-| case sensitivity | insensitive, unchanged |
-| `inotify` | events fire, so file watchers keep working |
+| | 9p | virtiofs |
+|---|---|---|
+| `chmod` as root | works | works |
+| `chown` as root | works | **reports success, changes nothing** (owner stays root) |
+| a non-root user's new file | owned by that user | **owned by root, mode 644** |
+| that user writing to it | works | **`Permission denied`** |
+| that user's `chmod` on it | works | **refused** |
+| symlinks | work | work |
+| case sensitivity | insensitive | insensitive, unchanged |
+| `inotify` | events fire | events fire, so file watchers keep working |
 
-That first row is worth stating because
-[microsoft/WSL#40719](https://github.com/microsoft/WSL/issues/40719) reads as
-though virtiofs loses permission metadata in general. It does not here: WSL's
-distro mount path passes the `metadata` option, so `chmod` sticks.
+The ownership rows are the catch. Measured through Skrog's own engine, on a
+Windows folder bind-mounted into a container, on WSL 3.0.5. A container that
+runs as a non-root user (most dev containers, the `node` images, anything with
+a `USER` line) creates files there that it cannot then write to. That is
+WSL's bug ([microsoft/WSL#41991](https://github.com/microsoft/WSL/issues/41991),
+fix proposed in [#41995](https://github.com/microsoft/WSL/pull/41995)), not
+Skrog's, and 9p does not have it. The acceptance suite measures both transports
+on every run (`VirtiofsOwnershipRecorded`) and fails once a WSL release fixes
+it ([#641](https://github.com/wslkit/skrog/issues/641)).
+
+Root containers are unaffected. An earlier version of this page said only that
+`chmod` works, which is true as root and is how it was checked.
 
 ### Caveats
 
@@ -112,6 +124,9 @@ distro mount path passes the `metadata` option, so `chmod` sticks.
   the key is ignored silently and you stay on 9p. Check with `wsl --version`.
 - **Machine-wide**, like every key on this page. Every distro's `/mnt/*`
   changes, Docker Desktop's included.
+- **Non-root containers can't write files they create** in a bind-mounted
+  Windows folder, until WSL fixes microsoft/WSL#41991 (see the table above).
+  If your dev container or image runs as a non-root user, stay on 9p for now.
 - **Needs `wsl --shutdown`** to take effect, which stops everything.
 - Confirm it took: `wsl -d skrog-engine -u root --exec sh -c "grep ' /mnt/c ' /proc/mounts"`
   should say `virtiofs`, not `9p`.

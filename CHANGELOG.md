@@ -56,6 +56,17 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **Doctor, install and docs no longer describe virtiofs as only an upgrade** (#641).
+  Measured through Skrog's engine on WSL 3.0.5, with a Windows folder bind-mounted into
+  a container:
+  - a container running as a non-root user creates files there owned by root, mode 644;
+  - it then can't write to them or chmod them;
+  - root's `chown` reports success and changes nothing.
+
+  That is WSL's bug (microsoft/WSL#41991), and 9p doesn't have it. Doctor's virtiofs
+  message, the install hint and docs/vm-sizing.md now say so; they used to say only that
+  chmod works, which is true as root. A new acceptance stage measures both transports on
+  every run and fails once a WSL release fixes it.
 - **`network.publish-scope lan` no longer listens for ports published on loopback**
   (#540). With `-p 127.0.0.1:5432:5432`, the relay opened `0.0.0.0:5432` on Windows,
   a listener on every interface for a port you kept local. The forward behind it failed,

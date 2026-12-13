@@ -41,6 +41,10 @@ func checkVirtiofs() Check {
 				"  the faster transport, and confirmed live rather than inferred from",
 				"  ~/.wslconfig -- WSL below 2.9 ignores the key silently, and it needs a",
 				"  `wsl --shutdown` to take effect.",
+				"",
+				virtiofsOwnershipNote[0],
+				virtiofsOwnershipNote[1],
+				virtiofsOwnershipNote[2],
 			}
 			return r
 		}
@@ -56,7 +60,10 @@ func checkVirtiofs() Check {
 			"    delete 1000 files      1.52 s -> 0.92 s   1.7x",
 			"    writes                              a wash",
 			"",
-			"  chmod, symlinks and inotify all keep working; that was checked, not assumed.",
+			"  Symlinks and inotify keep working; that was checked, not assumed.",
+			virtiofsOwnershipNote[0],
+			virtiofsOwnershipNote[1],
+			virtiofsOwnershipNote[2],
 		}
 		r.Remedy = "needs WSL 2.9 or newer (stable from WSL 3.0), and it is a machine-wide change:\n" +
 			"        skrog config set wsl.virtiofs true\n" +
@@ -67,4 +74,15 @@ func checkVirtiofs() Check {
 		return r
 	}
 	return c
+}
+
+// virtiofsOwnershipNote is the ownership caveat (#641), measured through
+// Skrog's engine on WSL 3.0.5: on virtiofs, a non-root container user's new
+// files belong to root, mode 644, so it cannot write or chmod them, and chown
+// reports success without changing anything. The e2e stage
+// VirtiofsOwnershipRecorded fails once a WSL release fixes it; drop this then.
+var virtiofsOwnershipNote = [3]string{
+	"  Ownership is not right yet (microsoft/WSL#41991): a container",
+	"  running as a non-root user creates files owned by root that it then cannot",
+	"  write or chmod, and chown changes nothing. 9p gets this right (docs/vm-sizing.md).",
 }
