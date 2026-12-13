@@ -12,6 +12,14 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A quote in your Windows user name no longer breaks writes into the engine** (found
+  in a code review). Files Skrog copies into the engine distro (the proxy settings, the
+  CA bundle, the GPU device specs) went through a shell command that quoted the path in
+  single quotes. A profile like `C:\Users\O'Brien` ended the quoting early, and each of
+  those writes failed with only a warning. Paths now reach the command as arguments.
+
 ### Security
 
 - **`install.verify-signature on` now covers engine upgrades** (found in a code review). Only
@@ -22,6 +30,13 @@ useful than saying where the real one is.
   refuse as install does. `engine upgrade --no-verify-signature` skips it for one run,
   with a warning. The automatic restore after a failed upgrade still relies on the pin
   alone, so that it can always put the previous engine back.
+- **`skrog engine upgrade` no longer builds its root shell command from paths** (found
+  in a code review). It quoted the staging path into the script with Go's `%q`, which
+  isn't shell quoting: inside double quotes, `$(...)` still runs. A state dir, or the
+  file name of a `--rootfs-url`, holding `$(...)` ran that command as root in the engine
+  during an upgrade or rollback. Paths now reach the script as arguments, and an engine
+  ref made of anything but letters, digits and `. _ + -` is refused before any work,
+  because it names a folder under the state dir that is deleted afterwards.
 
 ## [0.16.1] — 2026-12-12
 
