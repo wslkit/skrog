@@ -12,6 +12,16 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Added
+
+- **The acceptance suite runs a real `skrog upgrade --apply`** (#629). It builds this
+  source twice, as an older and a newer version, serves the newer one as a local release,
+  upgrades a running install, and checks that the supervisor and its watchdog come back
+  on the new binary and docker still answers on a custom pipe. That is the failure #627
+  shipped. To make it possible, `skrog upgrade` reads `SKROG_UPGRADE_TEST_SOURCE`, a
+  test-only override of where releases come from. Only a loopback `http://` address is
+  accepted, and anything else is refused with an error rather than ignored.
+
 ### Fixed
 
 - **`skrog upgrade --apply` no longer says the watchdog updates at your next logon**

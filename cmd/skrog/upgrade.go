@@ -108,6 +108,15 @@ flags:
 	}
 	if !*offline {
 		c.Releases = &upgrade.GitHubReleases{}
+		// The acceptance suite's local release (#629); see upgrade.TestSourceEnv.
+		releasesURL, _, ok, err := upgrade.TestSource()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
+			return exitUsage
+		}
+		if ok {
+			c.Releases = &upgrade.GitHubReleases{URL: releasesURL}
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
@@ -471,7 +480,14 @@ func applyApp(version, stateDir string) int {
 	defer cancel()
 
 	fmt.Printf("  downloading %s\n", upgrade.AssetName(version, runtime.GOARCH))
-	if err := (&upgrade.Fetcher{}).Stage(ctx, version, runtime.GOARCH, staged); err != nil {
+	fetcher := &upgrade.Fetcher{}
+	if _, assetBase, ok, err := upgrade.TestSource(); err != nil {
+		fmt.Fprintf(os.Stderr, "skrog: %v\nnothing was changed\n", err)
+		return exitUsage
+	} else if ok {
+		fetcher.Base = assetBase // the acceptance suite's local release (#629)
+	}
+	if err := fetcher.Stage(ctx, version, runtime.GOARCH, staged); err != nil {
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		fmt.Fprintln(os.Stderr, "nothing was changed")
 		return exitError
