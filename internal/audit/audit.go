@@ -119,6 +119,9 @@ type Logger struct {
 	mu  sync.Mutex
 	w   io.Writer
 	now func() time.Time
+	// onWrite hears every write's result, so a Switch can say when records
+	// stop reaching the destination. Optional.
+	onWrite func(error)
 }
 
 // New returns a Logger writing to w.
@@ -149,5 +152,8 @@ func (l *Logger) Observe(start time.Time, method, path, rawQuery string, status 
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.w.Write(append(b, '\n'))
+	_, wErr := l.w.Write(append(b, '\n'))
+	if l.onWrite != nil {
+		l.onWrite(wErr)
+	}
 }

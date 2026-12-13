@@ -3,6 +3,7 @@ package audit
 import (
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,17 +31,38 @@ type Switch struct {
 	// from off to on, and the writer is closed on the way back down, so a log
 	// turned off releases its file handle rather than holding it forever.
 	Open func() (io.WriteCloser, error)
-	// OnChange reports each transition, and any failure to open. Optional.
+	// OnChange reports each transition, and the first failure to open.
+	// Optional.
 	OnChange func(enabled bool, err error)
+	// OnWriteError reports a record that could not be written, once per run of
+	// failures, and nil when writing works again. Optional.
+	//
+	// Without it a failing destination -- a full disk, an Event Log service
+	// that stopped -- dropped every record with nothing said anywhere, which
+	// reads exactly like a machine with nothing to audit.
+	OnWriteError func(err error)
 
 	mu  sync.Mutex
 	w   io.WriteCloser
 	log *Logger
-	// failed suppresses a repeated open error: a destination that cannot be
-	// created fails the same way on every request, and one line in the
-	// supervisor log is the useful number.
-	failed bool
+	// failedAt and retry pace the attempts to open after a failure. A
+	// destination that cannot be created usually fails the same way on every
+	// request, so it isn't retried per call; but it used to latch until the
+	// setting was turned off, and then one failure at logon (the Event Log
+	// service not up yet) left the sink off for the whole session.
+	failedAt time.Time
+	retry    time.Duration
+	now      func() time.Time // for tests; nil means time.Now
+
+	writeFailing atomic.Bool
 }
+
+// The wait before trying to open again after a failure doubles from
+// openRetryMin up to openRetryMax.
+const (
+	openRetryMin = 30 * time.Second
+	openRetryMax = 10 * time.Minute
+)
 
 // Observe implements the bridge's audit sink: it reconciles the log's state
 // with the setting, then records the call if the log is on.
@@ -62,20 +84,32 @@ func (s *Switch) reconcileLocked() *Logger {
 
 	switch {
 	case want && s.log == nil:
-		if s.failed {
+		now := s.clock()
+		if !s.failedAt.IsZero() && now.Sub(s.failedAt) < s.retry {
 			return nil
 		}
 		w, err := s.Open()
 		if err != nil {
 			// Stay off rather than pretend: a sink that swallows events is
-			// indistinguishable from one that has nothing to record.
-			s.failed = true
-			if s.OnChange != nil {
+			// indistinguishable from one that has nothing to record. Only the
+			// first failure is reported; a retry that fails the same way adds
+			// nothing to the supervisor log.
+			first := s.failedAt.IsZero()
+			s.failedAt = now
+			if first {
+				s.retry = openRetryMin
+			} else {
+				s.retry = min(s.retry*2, openRetryMax)
+			}
+			if first && s.OnChange != nil {
 				s.OnChange(false, err)
 			}
 			return nil
 		}
+		s.failedAt, s.retry = time.Time{}, 0
+		s.writeFailing.Store(false)
 		s.w, s.log = w, New(w)
+		s.log.onWrite = s.writeResult
 		if s.OnChange != nil {
 			s.OnChange(true, nil)
 		}
@@ -86,10 +120,31 @@ func (s *Switch) reconcileLocked() *Logger {
 		}
 	case !want:
 		// Turning the setting off clears a previous open failure, so fixing
-		// the cause and turning it back on gets a fresh attempt.
-		s.failed = false
+		// the cause and turning it back on gets a fresh attempt at once.
+		s.failedAt, s.retry = time.Time{}, 0
 	}
 	return s.log
+}
+
+func (s *Switch) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+// writeResult hears the outcome of every record written, and reports the
+// edges: the first failure of a run, and the write that works again.
+func (s *Switch) writeResult(err error) {
+	if err != nil {
+		if s.writeFailing.CompareAndSwap(false, true) && s.OnWriteError != nil {
+			s.OnWriteError(err)
+		}
+		return
+	}
+	if s.writeFailing.CompareAndSwap(true, false) && s.OnWriteError != nil {
+		s.OnWriteError(nil)
+	}
 }
 
 // Close releases the destination. Safe to call when auditing is off.

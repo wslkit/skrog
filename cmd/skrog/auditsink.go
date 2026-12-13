@@ -35,7 +35,7 @@ func newAuditSinks(stateDir string, settings *config.Watcher, log *slog.Logger) 
 		file.OnChange = func(enabled bool, err error) {
 			switch {
 			case err != nil:
-				log.Error("audit log could not be opened; auditing stays OFF",
+				log.Error("audit log could not be opened; auditing is OFF until a retry succeeds (first in 30s, then up to every 10m)",
 					"path", auditPath, "error", err)
 			case enabled:
 				log.Info("audit log enabled", "path", auditPath)
@@ -46,12 +46,26 @@ func newAuditSinks(stateDir string, settings *config.Watcher, log *slog.Logger) 
 		eventLog.OnChange = func(enabled bool, err error) {
 			switch {
 			case err != nil:
-				log.Error("the Windows Event Log could not be opened; audit records are not going there",
+				log.Error("the Windows Event Log could not be opened; audit records are not going there until a retry succeeds (first in 30s, then up to every 10m)",
 					"source", logging.EventSource, "error", err)
 			case enabled:
 				log.Info("audit records go to the Windows Event Log", "source", logging.EventSource)
 			default:
 				log.Info("audit records no longer go to the Windows Event Log")
+			}
+		}
+		file.OnWriteError = func(err error) {
+			if err != nil {
+				log.Error("audit records are not reaching the audit log; they are being dropped", "path", auditPath, "error", err)
+			} else {
+				log.Info("audit records are reaching the audit log again", "path", auditPath)
+			}
+		}
+		eventLog.OnWriteError = func(err error) {
+			if err != nil {
+				log.Error("audit records are not reaching the Windows Event Log; they are being dropped", "source", logging.EventSource, "error", err)
+			} else {
+				log.Info("audit records are reaching the Windows Event Log again", "source", logging.EventSource)
 			}
 		}
 	}

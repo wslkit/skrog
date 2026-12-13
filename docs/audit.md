@@ -130,10 +130,28 @@ Unregistered, every entry still holds the full record and forwarders still
 collect it, but Event Viewer opens it with "the description for Event ID ...
 cannot be found". `skrog doctor` warns about that while `audit.eventlog` is on.
 
-The fields are the file's fields. The user's SID, image digests and bind
-mounts are not in either, because a record is built from the request line and
-query string only (see [Privacy](#privacy)). Policy changes and engine
-upgrades are not audit records yet.
+The fields are the file's fields. Image digests and bind mounts are not in
+either, because a record is built from the request line and query string only
+(see [Privacy](#privacy)). Policy changes and engine upgrades are not audit
+records yet.
+
+**Who can read it, and who can write it.** Turning this on changes who can
+see your records, and the log can't prove a record came from Skrog.
+
+- **Every local user can read it.** `audit.log` lives in your own state
+  folder. The Application log is readable by any account that signs in to the
+  machine, so on a shared machine the other users can see your image names,
+  container names and the reasons the policy refused your calls. Leave
+  `audit.eventlog` off where that matters.
+- **Any process can write under the Skrog source**, without elevation, with
+  any ID, including the 500s a "policy denied" rule fires on. So a record
+  under source Skrog with ID 510 isn't proof that Skrog refused anything.
+  From 0.16.3 each record carries the SID of the account Skrog runs as: Event
+  Viewer shows it as the record's **User**, and forwarders collect it as
+  `UserName` in Sentinel's `Event` table or `Security/UserID` in forwarded
+  XML. Filter on that, and a record another account wrote no longer matches.
+  A process running as the same user can still write records that look like
+  Skrog's; the log is evidence, not a boundary, like the rest of this page.
 
 ## Privacy
 
