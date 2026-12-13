@@ -5,7 +5,8 @@ package doctor
 // It used to warn on 9p, on the reasoning that every `docker run -v
 // ${PWD}:/app` goes through this mount and the warning could be retired for
 // good by switching. Measured on docs/vm-sizing.md's hardware, virtiofs reads
-// 4.0x faster, lists 3.1x faster and deletes 1.7x faster; writes are a wash.
+// 3.3x faster, reads 1000 small files 2.9x faster and writes 2.2x faster
+// (WSL 3.1.0, 2026-12-12; 4.0x reads and 3.1x listings on WSL 2.9.11).
 //
 // Then #641 measured ownership through Skrog's engine. On virtiofs a
 // container running as a non-root user creates files in a bind mount that
@@ -48,11 +49,11 @@ func checkVirtiofs() Check {
 		// and recommending the switch would be wrong advice for many people.
 		r := result(c, OK, "Windows drives are mounted over 9p, which keeps file ownership right")
 		r.Detail = []string{
-			"  virtiofs reads faster (measured on WSL 2.9.11, docs/vm-sizing.md):",
-			"    read 256 MB        205 MB/s -> 811 MB/s   4.0x",
-			"    ls -l 1000 files       0.68 s -> 0.22 s   3.1x",
-			"    delete 1000 files      1.52 s -> 0.92 s   1.7x",
-			"    writes                              a wash",
+			"  virtiofs is faster (measured on WSL 3.1.0, docs/vm-sizing.md):",
+			"    read 256 MB        352 MB/s -> 1.17 GB/s  3.3x",
+			"    read 1000 files        1.54 s -> 0.53 s   2.9x",
+			"    create 1000 files      1.75 s -> 0.76 s   2.3x",
+			"    write 256 MB       281 MB/s -> 606 MB/s   2.2x",
 			virtiofsOwnershipNote[0],
 			virtiofsOwnershipNote[1],
 			virtiofsOwnershipNote[2],

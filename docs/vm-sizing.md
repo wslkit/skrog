@@ -76,24 +76,31 @@ look like success in `~/.wslconfig`.
 ### Measured
 
 A Windows folder bind-mounted into a container through Skrog, timed inside the
-container, on WSL 2.9.11 / Windows 10 22H2 (not yet re-measured on 3.0, which
-changed virtiofs internals: #523). First write after a VM boot
-discarded and the write repeated three times, because a cold VM's first write
-is not representative — it came in at 34 MB/s and the next three at 103, 239
-and 155.
+container. Measured 2026-12-12 on WSL 3.1.0 (a pre-release; stable is 3.0.5),
+Windows 11 build 26200, an i7-12800H laptop with an NVMe SSD, engine 29.10.2.
+Both transports on the same machine, a `wsl --shutdown` between them, three
+rounds each. The first write of each round is discarded, because a cold VM's
+first write is not representative. Medians:
 
 | | 9p | virtiofs | |
 |---|---|---|---|
-| write 256 MB (`conv=fsync`) | 122 MB/s | 155 MB/s | ~1.3×, noisy on both |
-| read 256 MB (warm) | 205 MB/s | **811 MB/s** | **4.0×** |
-| create 1000 files | 2.17 s | 2.02 s | ~1.1× |
-| `ls -l` 1000 files | 0.68 s | **0.22 s** | **3.1×** |
-| read 1000 files | 2.49 s | 1.52 s | 1.6× |
-| delete 1000 files | 1.52 s | 0.92 s | 1.7× |
+| write 256 MB (`conv=fsync`) | 281 MB/s | 606 MB/s | 2.2×, noisy on virtiofs (308–850) |
+| read 256 MB (warm) | 352 MB/s | **1.17 GB/s** | **3.3×** |
+| create 1000 files | 1.75 s | 0.76 s | 2.3× |
+| `ls -l` 1000 files | 0.37 s | 0.22 s | 1.7× |
+| read 1000 files | 1.54 s | 0.53 s | 2.9× |
+| delete 1000 files | 0.86 s | 0.75 s | ~1.15× |
 
-Reads and directory listings are where it pays, which is the shape of `npm
-install`, a gradle build, or a large `docker build` context. Writes are a
-modest gain with enough variance that it is fair to call them a wash.
+The first measurement, on WSL 2.9.11 and Windows 10 22H2, had reads at 4.0×,
+`ls -l` at 3.1× and writes a wash. Since then 9p got faster at listing (0.68 s
+then, 0.37 s now; virtiofs was 0.22 s both times), and virtiofs got faster at
+writing. Different Windows installs, so read the two as shapes rather than a trend
+([#523](https://github.com/wslkit/skrog/issues/523)).
+
+Reading many files is where it pays most, which is the shape of `npm install`,
+a gradle build, or a large `docker build` context. Writes now gain too, though
+with enough variance on virtiofs that a single run can land anywhere in that
+range.
 
 ### Side effects, checked rather than assumed
 

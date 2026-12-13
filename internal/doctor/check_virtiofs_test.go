@@ -24,7 +24,7 @@ func TestCheckVirtiofs(t *testing.T) {
 			t.Errorf("nothing to fix on 9p, but got a remedy: %s", r.Remedy)
 		}
 		joined := strings.Join(r.Detail, "\n")
-		for _, want := range []string{"4.0x", "microsoft/WSL#41991", "cannot", "runs as root",
+		for _, want := range []string{"3.3x", "microsoft/WSL#41991", "cannot", "runs as root",
 			"wsl.virtiofs true", "wsl-config apply", "wsl --shutdown", "every WSL2 distro"} {
 			if !strings.Contains(joined, want) {
 				t.Errorf("detail omits %q:\n%s", want, joined)
