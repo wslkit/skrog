@@ -12,6 +12,17 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`skrog uninstall` no longer deletes the whole data folder** (found in review). It ran
+  a recursive delete on the folder holding the engine's disk, and that folder can be one
+  you chose: `install --data-dir D:\VMs`, skrog.yaml `data-dir:`, or `skrog relocate D:\`.
+  Uninstalling then deleted everything in it. It now removes only `ext4.vhdx`, and the
+  folder only if that left it empty. If WSL couldn't list or unregister the distro, it
+  removes nothing and keeps its record of the install, so a second `skrog uninstall`
+  can finish. A relative `--data-dir` is recorded as an absolute path, so an uninstall
+  run from another folder removes the same one.
+
 ## [0.16.0] — 2026-12-12
 
 A networking and visibility release. `skrog doctor` finds docker networks that overlap
