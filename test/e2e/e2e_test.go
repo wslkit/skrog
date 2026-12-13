@@ -149,6 +149,8 @@ func TestAcceptance(t *testing.T) {
 		// on the machine down, so everything that wants a warm one has gone
 		// first (#465).
 		{"EmulationSurvivesAShutdown", stageEmulation},
+		// Also runs `wsl --shutdown`, twice, and edits ~/.wslconfig (#641).
+		{"VirtiofsOwnershipRecorded", stageVirtiofsOwnership},
 		{"Uninstall", stageUninstall},
 		{"NothingLeftBehind", stageClean},
 		{"DockerDesktopStillWorks", stageDesktopIntact},
@@ -2816,6 +2818,120 @@ func stageEmulation(t *testing.T, s *state) {
 	// that works, and `stop` records a desired state that outlives the stage.
 	out, err = run(t, 5*time.Minute, s.skrog, "start", "--state-dir", s.stateDir)
 	must(t, out, err, "skrog start after the deregistration check")
+}
+
+// stageVirtiofsOwnership records what ownership looks like on a bind-mounted
+// Windows folder over 9p and then over virtiofs (#641).
+//
+// Doctor and install recommend virtiofs, and upstream reports that on it
+// files show as root:root and chown succeeds without changing anything
+// (microsoft/WSL#41991, fix in #41995). Nobody had checked that against
+// Skrog's engine. 9p without the metadata option ignores chown too, so the
+// comparison needs both transports on the same machine.
+//
+// It switches through the product's own commands (config set, wsl-config
+// apply --yes) and needs `wsl --shutdown` twice, so it runs late, next to
+// the other stage that does. ~/.wslconfig is put back as it was.
+func stageVirtiofsOwnership(t *testing.T, s *state) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wslconfig := filepath.Join(home, ".wslconfig")
+	orig, readErr := os.ReadFile(wslconfig)
+	restart := func(why string) {
+		t.Helper()
+		if out, err := run(t, 2*time.Minute, "wsl.exe", "--shutdown"); err != nil {
+			t.Fatalf("wsl --shutdown (%s): %v\n%s", why, err, out)
+		}
+		out, err := run(t, 5*time.Minute, s.skrog, "start", "--state-dir", s.stateDir)
+		must(t, out, err, "skrog start ("+why+")")
+	}
+	t.Cleanup(func() {
+		run(t, time.Minute, s.skrog, "config", "--state-dir", s.stateDir, "set", "wsl.virtiofs", "")
+		if readErr == nil {
+			os.WriteFile(wslconfig, orig, 0o644)
+		} else {
+			os.Remove(wslconfig)
+		}
+		// Back on the machine's own transport for the stages after this one.
+		run(t, 2*time.Minute, "wsl.exe", "--shutdown")
+		run(t, 5*time.Minute, s.skrog, "start", "--state-dir", s.stateDir)
+	})
+
+	before := mountTransport(t, s)
+	t.Logf("transport before: %s", before)
+	if before != "9p" {
+		t.Skipf("the engine mounts Windows drives over %q, not 9p; nothing to compare", before)
+	}
+	nine := ownershipProbe(t, s, "9p")
+
+	out, err := run(t, time.Minute, s.skrog, "config", "--state-dir", s.stateDir, "set", "wsl.virtiofs", "true")
+	must(t, out, err, "config set wsl.virtiofs true")
+	out, err = run(t, time.Minute, s.skrog, "wsl-config", "apply", "--yes", "--state-dir", s.stateDir)
+	must(t, out, err, "wsl-config apply --yes")
+	restart("to pick up virtiofs")
+
+	if got := mountTransport(t, s); got != "virtiofs" {
+		t.Fatalf("after wsl.virtiofs true, apply and wsl --shutdown, doctor reads the transport as %q", got)
+	}
+	vfs := ownershipProbe(t, s, "virtiofs")
+
+	t.Logf("ownership on a bind-mounted Windows folder (#641):\n  9p:       %s\n  virtiofs: %s", nine, vfs)
+}
+
+// mountTransport is doctor's live reading of how Windows drives are mounted.
+func mountTransport(t *testing.T, s *state) string {
+	t.Helper()
+	out, _ := run(t, 2*time.Minute, s.skrog, "doctor", "--state-dir", s.stateDir, "--json")
+	var rep struct {
+		Results []struct {
+			Name    string `json:"name"`
+			Summary string `json:"summary"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("doctor --json unparseable: %v\n%s", err, out)
+	}
+	for _, r := range rep.Results {
+		if r.Name == "virtiofs" {
+			switch {
+			case strings.Contains(r.Summary, "over virtiofs"):
+				return "virtiofs"
+			case strings.Contains(r.Summary, "over 9p"):
+				return "9p"
+			}
+			return "unknown: " + r.Summary
+		}
+	}
+	return "no virtiofs check"
+}
+
+// ownershipProbe bind-mounts a fresh Windows folder and reports, as root and
+// as uid 1000: the owner a new file gets, whether chown says it worked, the
+// owner afterwards, and whether chmod took.
+func ownershipProbe(t *testing.T, s *state, label string) string {
+	t.Helper()
+	dir := filepath.Join(s.workDir, "ownership-"+label)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const script = `f=/w/$(id -u); touch $f 2>&1; ` +
+		`printf 'uid=%s new=%s ' "$(id -u)" "$(stat -c %u:%g $f)"; ` +
+		`if chown 1234:1234 $f 2>/dev/null; then printf 'chown=ok '; else printf 'chown=refused '; fi; ` +
+		`printf 'after=%s ' "$(stat -c %u:%g $f)"; ` +
+		`chmod 600 $f 2>/dev/null; printf 'mode=%s; ' "$(stat -c %a $f)"`
+	var parts []string
+	for _, user := range []string{"0:0", "1000:1000"} {
+		out, err := dockerE(t, s, 3*time.Minute, "run", "--rm", "--user", user,
+			"-v", dir+":/w", "alpine", "sh", "-c", script)
+		if err != nil {
+			parts = append(parts, fmt.Sprintf("[%s failed: %v %s]", user, err, strings.TrimSpace(out)))
+			continue
+		}
+		parts = append(parts, strings.TrimSpace(out))
+	}
+	return strings.Join(parts, " ")
 }
 
 // emulationLive asks the product whether the handler is registered, through
