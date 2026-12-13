@@ -287,7 +287,7 @@ letting it be *fetched onto the machine*, which is not what either rule says.
 | `deny-privileged` | `create` / `run`, **`exec`** |
 | `deny-added-capabilities`, `deny-capabilities`, `deny-host-namespaces`, `deny-devices`, `allow-devices`, `deny-unconfined` | `create` / `run` |
 | `allow-bind-sources`, `deny-engine-socket` | `create` / `run`, **`volume create`** |
-| `allow-registries` | `create` / `run`, **`pull`**, **`push`** |
+| `allow-registries` | `create` / `run`, **`pull`**, **`push`**, **`import <URL>`** |
 | `require-digest` | `create` / `run`, **`pull`** |
 | `deny-unattributable-images` | `create` / `run` |
 
@@ -295,6 +295,15 @@ letting it be *fetched onto the machine*, which is not what either rule says.
 ([#581](https://github.com/wslkit/skrog/issues/581)). It used to be judged only at
 create, so an exec into a container the rule had allowed got the same thing a
 privileged container gets, for that process.
+
+`allow-registries` also refuses **`docker import <URL>`**, whatever the host.
+The engine downloads that file itself and turns it into an image, so it is an
+image entering the machine from outside any registry. Matching the host against
+the list would let `https://registry.example.com/anything.tar` through as if it
+were a pull, so the host isn't consulted. `docker import file.tar`, where the
+client sends a tarball it already has, isn't judged, the same as `docker load`.
+The refusal names the URL without its user name, password or query string.
+Before 0.16.3, a URL import passed the gate unjudged.
 
 `require-digest` does **not** apply to a push. It exists to stop unpinned images
 being *consumed*; a push publishes something you just built, and requiring a
@@ -600,7 +609,7 @@ against a real domain would be worse than not shipping one.
 
 Judged: `POST /containers/create` (where `--privileged`, capabilities,
 namespaces, binds and the image reference all arrive), `POST /images/create`
-(pull) and `POST /images/{name}/push` — see the rule table above for which
+(pull, and import from a URL) and `POST /images/{name}/push` — see the rule table above for which
 rule applies where. With `deny-unattributable-builds` set, the build endpoints
 (`/build`, `/session`, `/grpc`) and the other calls that carry no attributable
 image reference are refused too.

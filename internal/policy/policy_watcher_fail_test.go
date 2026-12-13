@@ -91,3 +91,17 @@ func TestBrokenAfterAGoodLoadKeepsTheWorkingRules(t *testing.T) {
 		t.Errorf("denied for the wrong reason; the working rules should still apply:\n%s", reason)
 	}
 }
+
+// A URL import is refused, like a pull, while the rule file cannot be read: the
+// file may hold the allowlist that would have refused it.
+func TestUnparseablePolicyRefusesURLImports(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, policy.FileName),
+		[]byte("allow-registries: [registry.example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := policy.NewWatcher(dir)
+	if reason, denied := w.DenyImport("https://evil.example.com/x.tar"); !denied || !strings.Contains(reason, "cannot be read") {
+		t.Errorf("denied = %v, reason = %q; want a refusal while the rules are unreadable", denied, reason)
+	}
+}

@@ -198,6 +198,12 @@ func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, g
 				if reason, no := ig.DenyPull(image); no {
 					denied = errors.New(reason)
 				}
+			} else if src, isImport := importSource(req); isImport {
+				// `docker import <URL>`: the daemon downloads an image from
+				// a host that names no registry.
+				if reason, no := ig.DenyImport(src); no {
+					denied = errors.New(reason)
+				}
 			} else if remote, isPlugin := pluginPullTarget(req); isPlugin {
 				// Judged as a pull, because that is what it is (#420).
 				if reason, no := ig.DenyPull(remote); no {
@@ -896,6 +902,13 @@ type ImageGate interface {
 	// it rather than Skrog inventing a second reading of what an allowlist
 	// means.
 	DenyPush(image string) (reason string, denied bool)
+
+	// DenyImport judges `docker import <URL>`, where the daemon downloads an
+	// image from a URL rather than a registry. The source is the URL as the
+	// client sent it, credentials included, so an implementation must not
+	// echo it into a reason unredacted. An import of a tarball the client
+	// sends itself (fromSrc=-) is not judged.
+	DenyImport(source string) (reason string, denied bool)
 }
 
 // NOTE for anyone adding a method to ImageGate: the handler reaches it through
@@ -995,7 +1008,7 @@ func pushTarget(req *http.Request) (string, bool) {
 // pullTarget reports the image a pull request names, if it is one.
 //
 // `fromImage` plus an optional `tag`. A request with `fromSrc` instead is an
-// import from a tarball, which names no registry and is left alone.
+// import, which names no registry; importSource judges the URL kind.
 //
 // It must read the reference the DAEMON will act on, and that is not simply the
 // query string. dockerd calls httputils.ParseForm and then r.Form.Get, and Go's
@@ -1032,17 +1045,7 @@ func pluginPullTarget(req *http.Request) (remote string, isPluginPull bool) {
 	}
 	// Same body-shadows-query precedence as pullTarget, for the same reason:
 	// it is what dockerd does, and judging the other one judges nothing.
-	get := req.URL.Query().Get
-	if isFormEncoded(req) {
-		if form, ok := formBody(req); ok {
-			get = func(k string) string {
-				if v, ok := form[k]; ok && len(v) > 0 {
-					return v[0]
-				}
-				return req.URL.Query().Get(k)
-			}
-		}
-	}
+	get := formGet(req)
 	if r := strings.TrimSpace(get("remote")); r != "" {
 		return r, true
 	}
@@ -1054,19 +1057,7 @@ func pullTarget(req *http.Request) (image string, isPull bool) {
 		return "", false
 	}
 
-	get := req.URL.Query().Get
-	if isFormEncoded(req) {
-		if form, ok := formBody(req); ok {
-			// Exactly dockerd's precedence: a body value shadows the query.
-			get = func(k string) string {
-				if v, ok := form[k]; ok && len(v) > 0 {
-					return v[0]
-				}
-				return req.URL.Query().Get(k)
-			}
-		}
-	}
-
+	get := formGet(req)
 	from := get("fromImage")
 	if from == "" {
 		return "", false
@@ -1089,6 +1080,52 @@ func pullTarget(req *http.Request) (image string, isPull bool) {
 		}
 	}
 	return from, true
+}
+
+// formGet returns a lookup with dockerd's precedence for a request's form
+// values: a urlencoded body value shadows the query string, because dockerd
+// calls ParseForm and reads r.Form. See pullTarget for the bypass that reading
+// only the query was.
+func formGet(req *http.Request) func(string) string {
+	get := req.URL.Query().Get
+	if isFormEncoded(req) {
+		if form, ok := formBody(req); ok {
+			get = func(k string) string {
+				if v, ok := form[k]; ok && len(v) > 0 {
+					return v[0]
+				}
+				return req.URL.Query().Get(k)
+			}
+		}
+	}
+	return get
+}
+
+// importSource reports the URL a `docker import <URL>` asks the daemon to
+// download.
+//
+// POST /images/create with no fromImage is an import, and dockerd reads
+// fromSrc: "-" means the tarball is the request body, which the client already
+// had, the same as `docker load`. Anything else is a URL the DAEMON fetches
+// (a bare host gets "http://" put in front), and the result is tagged with
+// `repo`. That is an image entering the machine from a host this gate never
+// judged, so with allow-registries set it went straight past the allowlist.
+//
+// The values are compared exactly as dockerd compares them, untrimmed, so " -"
+// is judged as the URL dockerd will try to fetch rather than waved through.
+func importSource(req *http.Request) (src string, isURLImport bool) {
+	if req.Method != http.MethodPost || !imageCreatePath.MatchString(req.URL.Path) {
+		return "", false
+	}
+	get := formGet(req)
+	if get("fromImage") != "" {
+		return "", false // a pull; pullTarget judges it
+	}
+	src = get("fromSrc")
+	if src == "" || src == "-" {
+		return "", false
+	}
+	return src, true
 }
 
 // isDigest reports whether a `tag` value is really a digest — "algo:hex", the

@@ -17,13 +17,15 @@ import (
 // implements both interfaces, because the handler reaches ImageGate through a
 // type assertion on the Gate it was given.
 type fakeImageGate struct {
-	denyPull  string
-	denyBuild string
-	denyPush  string
+	denyPull   string
+	denyBuild  string
+	denyPush   string
+	denyImport string
 
-	sawPull  string
-	sawBuild bool
-	sawPush  string
+	sawPull   string
+	sawBuild  bool
+	sawPush   string
+	sawImport string
 }
 
 // If this ever stops holding, the handler's type assertion fails and every
@@ -223,6 +225,9 @@ func TestImportIsNotTreatedAsAPull(t *testing.T) {
 	}
 	if gate.sawPull != "" {
 		t.Errorf("the pull gate was consulted for an import, with %q", gate.sawPull)
+	}
+	if gate.sawImport != "" {
+		t.Errorf("the import gate was consulted for a tarball import, with %q", gate.sawImport)
 	}
 }
 
@@ -601,5 +606,64 @@ func TestOnlyRealDigestAlgorithmsRejoinWithAt(t *testing.T) {
 		if want := "x.example.com/a:" + tag; gate.sawPull != want {
 			t.Errorf("tag %q: gate saw %q, want %q", tag, gate.sawPull, want)
 		}
+	}
+}
+
+func (g *fakeImageGate) DenyImport(source string) (string, bool) {
+	g.sawImport = source
+	if g.denyImport == "" {
+		return "", false
+	}
+	return g.denyImport, true
+}
+
+// `docker import <URL>` makes the DAEMON download an image from that URL. It
+// passed the gate as "an import from a tarball" while allow-registries was set,
+// so an image arrived from a host the allowlist never saw.
+func TestURLImportIsJudged(t *testing.T) {
+	gate := &fakeImageGate{denyImport: "policy does not allow docker import from a URL"}
+	resp, engineReached := driveRequest(t, gate,
+		"POST /v1.45/images/create?fromSrc=https%3A%2F%2Fevil.example.com%2Fx.tar&repo=app HTTP/1.1\r\nHost: d\r\nContent-Length: 0\r\n\r\n")
+
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", resp.StatusCode)
+	}
+	if engineReached() {
+		t.Error("the engine was contacted for a denied URL import; it may have downloaded the image")
+	}
+	if gate.sawImport != "https://evil.example.com/x.tar" {
+		t.Errorf("gate saw %q", gate.sawImport)
+	}
+	if gate.sawPull != "" {
+		t.Errorf("a URL import was judged as a pull of %q", gate.sawPull)
+	}
+}
+
+// The same request with its values in a urlencoded body, which dockerd reads
+// ahead of the query: the shape that bypassed the pull gate once already.
+func TestFormBodyURLImportIsJudged(t *testing.T) {
+	const body = "fromSrc=evil.example.com%2Fx.tar&repo=app"
+	gate := &fakeImageGate{denyImport: "no"}
+	resp, engineReached := driveRequest(t, gate,
+		"POST /v1.44/images/create?fromSrc=- HTTP/1.1\r\nHost: d\r\n"+
+			"Content-Type: application/x-www-form-urlencoded\r\n"+
+			"Content-Length: "+itoa(len(body))+"\r\n\r\n"+body)
+
+	if resp.StatusCode != http.StatusForbidden || engineReached() {
+		t.Errorf("status = %d, engine reached = %v; the body's fromSrc must be judged", resp.StatusCode, engineReached())
+	}
+	if gate.sawImport != "evil.example.com/x.tar" {
+		t.Errorf("gate saw %q, want the URL from the BODY", gate.sawImport)
+	}
+}
+
+// A request carrying fromImage is a pull in dockerd whatever fromSrc says, so
+// it is judged as one, once.
+func TestFromImageWinsOverFromSrc(t *testing.T) {
+	gate := &fakeImageGate{}
+	driveRequest(t, gate,
+		"POST /v1.45/images/create?fromImage=busybox&fromSrc=http%3A%2F%2Fx%2Fy.tar HTTP/1.1\r\nHost: d\r\nContent-Length: 0\r\n\r\n")
+	if gate.sawPull != "busybox" || gate.sawImport != "" {
+		t.Errorf("sawPull = %q, sawImport = %q; want it judged as the pull dockerd runs", gate.sawPull, gate.sawImport)
 	}
 }
