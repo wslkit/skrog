@@ -19,7 +19,7 @@ var someRoutes = []HostRoute{
 }
 
 func subnetsResult(nets []DockerNetwork, routes []HostRoute) Result {
-	return checkSubnets().Run(Facts{EngineReachable: true, DockerNetworks: nets, HostRoutes: routes})
+	return checkSubnets().Run(Facts{EngineReachable: true, DockerNetworks: nets, HostRoutes: routes, HostRoutesRead: true})
 }
 
 func TestSubnetsNoOverlapIsOK(t *testing.T) {
@@ -43,7 +43,7 @@ func TestSubnetsVPNOverlapWarnsWithAWorkingRemedy(t *testing.T) {
 			t.Errorf("detail lacks %q:\n%s", want, joined)
 		}
 	}
-	for _, want := range []string{"engine.default-address-pools 10.201.0.0/16:24", "engine.bip 10.202.0.1/24", "skrog restart", "recreated"} {
+	for _, want := range []string{"engine.default-address-pools 10.201.0.0/16:24", "engine.bip 10.202.0.1/24", "restarts a running engine", "recreated"} {
 		if !strings.Contains(r.Remedy, want) {
 			t.Errorf("remedy lacks %q:\n%s", want, r.Remedy)
 		}
@@ -89,5 +89,45 @@ func TestParseRoutes(t *testing.T) {
 	}
 	if parseRoutes(nil) != nil || parseRoutes([]byte("garbage")) != nil {
 		t.Error("unparseable input should give nothing")
+	}
+}
+
+// A full-tunnel VPN (OpenVPN's redirect-gateway def1, and others) installs
+// 0.0.0.0/1 and 128.0.0.0/1 instead of replacing the default route. Those
+// are a default route in pieces, not a network to avoid.
+func TestSubnetsIgnoresADefaultRouteInPieces(t *testing.T) {
+	routes := append(append([]HostRoute{}, someRoutes...),
+		HostRoute{"0.0.0.0/1", "OpenVPN TAP"}, HostRoute{"128.0.0.0/1", "OpenVPN TAP"})
+	r := subnetsResult([]DockerNetwork{{"bridge", "172.17.0.0/16"}}, routes)
+	if r.Status != OK {
+		t.Errorf("%v %q %v, want OK: /1 routes are a default route", r.Status, r.Summary, r.Detail)
+	}
+	if got := freePools(nil, routes, 2); len(got) != 2 {
+		t.Errorf("freePools = %v, want two suggestions despite the /1 routes", got)
+	}
+}
+
+// A split-tunnel VPN pushes /32 routes for single hosts. A docker network
+// over one cuts that host off, so it counts; an interface's own address
+// (a /32 inside its own wider route) does not.
+func TestSubnetsCountsAVPNHostRoute(t *testing.T) {
+	routes := append(append([]HostRoute{}, someRoutes...), HostRoute{"172.17.5.10/32", "PANGP Virtual Ethernet Adapter"})
+	r := subnetsResult([]DockerNetwork{{"bridge", "172.17.0.0/16"}}, routes)
+	if r.Status != Warn || !strings.Contains(strings.Join(r.Detail, "\n"), "172.17.5.10/32") {
+		t.Errorf("%v %v, want a warning naming the VPN host route", r.Status, r.Detail)
+	}
+	own := subnetsResult([]DockerNetwork{{"lan", "192.168.1.0/28"}},
+		[]HostRoute{{"192.168.1.20/32", "Wi-Fi"}, {"192.168.1.0/24", "Wi-Fi"}})
+	if strings.Contains(strings.Join(own.Detail, "\n"), "192.168.1.20/32") {
+		t.Errorf("an interface's own address was reported as the clash: %v", own.Detail)
+	}
+}
+
+// A route table that could not be read is not a clean one.
+func TestSubnetsSkipsWhenRoutesWereNotRead(t *testing.T) {
+	r := checkSubnets().Run(Facts{EngineReachable: true,
+		DockerNetworks: []DockerNetwork{{"bridge", "172.17.0.0/16"}}})
+	if r.Status != Skip {
+		t.Errorf("%v %q, want Skip when Windows' routes were not read", r.Status, r.Summary)
 	}
 }
