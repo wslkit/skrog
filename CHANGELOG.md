@@ -14,7 +14,7 @@ useful than saying where the real one is.
 
 ### Fixed
 
-- **`skrog uninstall` no longer deletes the whole data folder** (found in review). It ran
+- **`skrog uninstall` no longer deletes the whole data folder** (#646). It ran
   a recursive delete on the folder holding the engine's disk, and that folder can be one
   you chose: `install --data-dir D:\VMs`, skrog.yaml `data-dir:`, or `skrog relocate D:\`.
   Uninstalling then deleted everything in it. It now removes only `ext4.vhdx`, and the

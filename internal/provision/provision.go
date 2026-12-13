@@ -1205,7 +1205,7 @@ func (p *Provisioner) Uninstall(ctx context.Context, opts Options) error {
 	// Only what Skrog created. The data dir can be any folder the user named
 	// (install --data-dir, skrog.yaml, relocate), D:\ included, so it is
 	// never removed wholesale: the VHDX WSL put there goes, and the folder
-	// follows only if that left it empty.
+	// follows only if that left it empty (#646).
 	//
 	// When the distro could not be listed or unregistered, nothing is
 	// removed: the VHDX still backs a registered distro, and the manifest is
