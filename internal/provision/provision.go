@@ -280,6 +280,11 @@ func (p *Provisioner) Install(ctx context.Context, opts Options) (*Manifest, err
 	if err := validateDistroName(opts.Distro); err != nil {
 		return nil, err
 	}
+	// Recorded absolute: the manifest is read later from another working
+	// directory, and uninstall must find the same folder, not a namesake.
+	if abs, err := filepath.Abs(opts.DataDir); err == nil {
+		opts.DataDir = abs
+	}
 	if opts.RootfsURL == "" {
 		return nil, fmt.Errorf("install: RootfsURL is required")
 	}
@@ -1197,10 +1202,19 @@ func (p *Provisioner) Uninstall(ctx context.Context, opts Options) error {
 		p.logger().Info("distro not registered, nothing to unregister", "distro", opts.Distro)
 	}
 
-	// Only paths Skrog created. DataDir is removed because wsl --unregister
-	// deletes the VHDX but leaves the directory.
-	if err := os.RemoveAll(opts.DataDir); err != nil {
-		errs = append(errs, fmt.Errorf("removing %s: %w", opts.DataDir, err))
+	// Only what Skrog created. The data dir can be any folder the user named
+	// (install --data-dir, skrog.yaml, relocate), D:\ included, so it is
+	// never removed wholesale: the VHDX WSL put there goes, and the folder
+	// follows only if that left it empty.
+	//
+	// When the distro could not be listed or unregistered, nothing is
+	// removed: the VHDX still backs a registered distro, and the manifest is
+	// what lets a second `skrog uninstall` find it again.
+	if len(errs) > 0 {
+		return fmt.Errorf("uninstall stopped before removing files: %w", errsJoin(errs))
+	}
+	if err := removeDataDir(opts.DataDir); err != nil {
+		errs = append(errs, err)
 	}
 	if err := os.Remove(p.manifestPath(opts)); err != nil && !os.IsNotExist(err) {
 		errs = append(errs, fmt.Errorf("removing manifest: %w", err))
@@ -1576,4 +1590,34 @@ func (o Options) rootfsCacheDir() string {
 		base = o.StateDir
 	}
 	return filepath.Join(base, "rootfs")
+}
+
+// VHDXName is the disk file `wsl --import` creates in the data dir.
+const VHDXName = "ext4.vhdx"
+
+// removeDataDir removes the VHDX in dir and then dir itself, but only if
+// that left it empty. Anything else in it is the user's, or at least not
+// provably Skrog's, and stays. `wsl --unregister` normally deletes the VHDX
+// already; this catches a half-finished install.
+func removeDataDir(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	if err := os.Remove(filepath.Join(dir, VHDXName)); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("removing %s: %w", filepath.Join(dir, VHDXName), err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("reading %s: %w", dir, err)
+	}
+	if len(entries) > 0 {
+		return nil
+	}
+	if err := os.Remove(dir); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("removing %s: %w", dir, err)
+	}
+	return nil
 }

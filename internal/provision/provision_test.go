@@ -68,6 +68,8 @@ type fakeWSL struct {
 	importErr error
 	statusErr error
 	listErr   error
+	// unregisterErr fails Unregister, leaving the distro registered.
+	unregisterErr error
 }
 
 func (f *fakeWSL) Status(context.Context) (wsl.Status, error) {
@@ -101,6 +103,9 @@ func (f *fakeWSL) setState(distro, state string) {
 func (f *fakeWSL) Unregister(_ context.Context, distro string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.unregisterErr != nil {
+		return f.unregisterErr
+	}
 	f.unregistered = append(f.unregistered, distro)
 	out := f.distros[:0]
 	for _, d := range f.distros {
@@ -1153,5 +1158,85 @@ func TestStartEngineStopsWhenWSLCannotCreateTheVM(t *testing.T) {
 func TestOrdinaryExecFailureIsNotCannotRun(t *testing.T) {
 	if wsl.CannotRun(wsl.ErrorCode(errors.New("cp: can't create '/etc/skrog/network.env': Read-only file system"))) {
 		t.Fatal("an ordinary exec failure was classified as WSL being unable to run the distro")
+	}
+}
+
+// The data dir can be a folder the user named, D:\ included. Uninstall
+// removes the VHDX WSL put there and leaves everything else.
+func TestUninstallKeepsWhatElseLivesInTheDataDir(t *testing.T) {
+	url, sum := rootfsServer(t, []byte("rootfs"))
+	w := healthyWSL()
+	p := &provision.Provisioner{WSL: w, Logger: quietLogger()}
+	opts := testOptions(t, url, sum)
+	opts.DataDir = t.TempDir() // a folder that existed before Skrog
+
+	if _, err := p.Install(context.Background(), opts); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	vhdx := filepath.Join(opts.DataDir, provision.VHDXName)
+	mine := filepath.Join(opts.DataDir, "my-other-vm.vhdx")
+	sub := filepath.Join(opts.DataDir, "projects", "notes.txt")
+	for _, f := range []string{vhdx, mine, sub} {
+		os.MkdirAll(filepath.Dir(f), 0o755)
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := p.Uninstall(context.Background(), opts); err != nil {
+		t.Fatalf("Uninstall: %v", err)
+	}
+	if _, err := os.Stat(vhdx); !os.IsNotExist(err) {
+		t.Errorf("%s survived uninstall: %v", provision.VHDXName, err)
+	}
+	for _, f := range []string{mine, sub} {
+		if _, err := os.Stat(f); err != nil {
+			t.Errorf("uninstall removed %s, which Skrog did not create: %v", f, err)
+		}
+	}
+}
+
+// If the distro is still registered, its VHDX is still in use and the
+// manifest is how a retry finds it: nothing is removed.
+func TestUninstallRemovesNothingWhenUnregisterFails(t *testing.T) {
+	url, sum := rootfsServer(t, []byte("rootfs"))
+	w := healthyWSL()
+	p := &provision.Provisioner{WSL: w, Logger: quietLogger()}
+	opts := testOptions(t, url, sum)
+	if _, err := p.Install(context.Background(), opts); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	vhdx := filepath.Join(opts.DataDir, provision.VHDXName)
+	if err := os.WriteFile(vhdx, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.unregisterErr = errors.New("wsl: the distribution is in use")
+
+	if err := p.Uninstall(context.Background(), opts); err == nil {
+		t.Fatal("Uninstall succeeded although unregister failed")
+	}
+	if _, err := os.Stat(vhdx); err != nil {
+		t.Errorf("the VHDX of a still-registered distro was removed: %v", err)
+	}
+	if _, err := p.ReadManifest(opts); err != nil {
+		t.Errorf("the manifest was removed, so a retry cannot find the distro: %v", err)
+	}
+}
+
+// A relative --data-dir is recorded absolute, so an uninstall run from
+// another directory removes the same folder.
+func TestInstallRecordsTheDataDirAbsolute(t *testing.T) {
+	url, sum := rootfsServer(t, []byte("rootfs"))
+	p := &provision.Provisioner{WSL: healthyWSL(), Logger: quietLogger()}
+	opts := testOptions(t, url, sum)
+	t.Chdir(t.TempDir())
+	opts.DataDir = "vm"
+
+	m, err := p.Install(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if !filepath.IsAbs(m.DataDir) {
+		t.Errorf("manifest data dir = %q, want an absolute path", m.DataDir)
 	}
 }
