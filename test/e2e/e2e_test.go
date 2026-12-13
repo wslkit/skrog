@@ -20,14 +20,18 @@ package e2e
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -139,6 +143,7 @@ func TestAcceptance(t *testing.T) {
 		{"RemoteEngineOverMutualTLS", stageServeMTLS},
 		{"EngineSnapshotSaveAndList", stageSnapshot},
 		{"UpgradeReportsCurrentAfterInstall", stageUpgradeCheck},
+		{"UpgradeApplyRestartsTheSupervisor", stageUpgradeApply},
 		{"PerWorkspaceEngineIsIsolated", stageTargets},
 		// Late on purpose: it runs `wsl --shutdown`, which takes every distro
 		// on the machine down, so everything that wants a warm one has gone
@@ -2543,6 +2548,140 @@ func stageUpgradeCheck(t *testing.T, s *state) {
 	if strings.Contains(out, "would run:") {
 		t.Errorf("a dry run proposed work on a current install:\n%s", out)
 	}
+}
+
+// stageUpgradeApply drives a real `upgrade --apply` over the running install
+// (#629), which nothing exercised until #627 shipped: the app swap stopped the
+// supervisor, expected the watchdog to restart it, and the watchdog does not
+// restart a requested exit. The command reported success with docker down.
+//
+// It cannot publish a release, so it serves one. This source is built twice,
+// stamped 0.0.1 (the install being upgraded) and 0.0.2 (the "release", zipped
+// with a SHA256SUMS), and upgrade.TestSourceEnv points the upgrade at a local
+// server holding the second. So the --apply code under test is THIS commit's,
+// which is the point: upgrading from a published release would run the
+// released code instead.
+//
+// The old binaries sit in their own directory with skrogw.exe beside them, as
+// in a real install, so the restart goes through the watchdog too. The
+// suite's supervisor serves a custom pipe, so "keeps a custom pipe" is checked
+// by the docker call at the end.
+func stageUpgradeApply(t *testing.T, s *state) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := func(version, dir string) {
+		t.Helper()
+		for _, pkg := range []string{"skrog", "skrogw"} {
+			cmd := exec.Command("go", "build", "-ldflags", "-X main.buildVersion="+version,
+				"-o", filepath.Join(dir, pkg+".exe"), "./cmd/"+pkg)
+			cmd.Dir = repoRoot
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("building %s %s: %v\n%s", pkg, version, err, out)
+			}
+		}
+	}
+	oldDir := filepath.Join(s.workDir, "upgrade-install")
+	newDir := filepath.Join(s.workDir, "upgrade-release")
+	build("0.0.1", oldDir)
+	build("0.0.2", newDir)
+
+	// The release, laid out as GitHub serves it.
+	asset := fmt.Sprintf("skrog_0.0.2_windows_%s.zip", runtime.GOARCH)
+	var zbuf bytes.Buffer
+	zw := zip.NewWriter(&zbuf)
+	for _, name := range []string{"skrog.exe", "skrogw.exe"} {
+		b, err := os.ReadFile(filepath.Join(newDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write(b)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	zipBytes := zbuf.Bytes()
+	sum := sha256.Sum256(zipBytes)
+	sums := hex.EncodeToString(sum[:]) + "  " + asset + "\n"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/releases":
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `[{"tag_name":"v0.0.2","draft":false,"prerelease":false}]`)
+		case "/download/v0.0.2/SHA256SUMS":
+			io.WriteString(w, sums)
+		case "/download/v0.0.2/" + asset:
+			w.Write(zipBytes)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	oldSkrog := filepath.Join(oldDir, "skrog.exe")
+	env := append(os.Environ(), "SKROG_UPGRADE_TEST_SOURCE="+srv.URL)
+	out, err := runEnv(t, env, 5*time.Minute, oldSkrog, "upgrade", "--apply", "--yes", "--state-dir", s.stateDir)
+	must(t, out, err, "skrog upgrade --apply")
+	if !strings.Contains(out, "skrog 0.0.2 is installed") {
+		t.Errorf("upgrade output does not report the new version:\n%s", out)
+	}
+
+	out, err = run(t, 30*time.Second, oldSkrog, "version")
+	must(t, out, err, "skrog version after the upgrade")
+	if !strings.Contains(strings.SplitN(out, "\n", 2)[0], "0.0.2") {
+		t.Errorf("%s reports %q after the upgrade, want 0.0.2", oldSkrog, strings.SplitN(out, "\n", 2)[0])
+	}
+
+	// What #627 got wrong: the supervisor must be running again, by itself,
+	// from the NEW binary, with its watchdog.
+	out, err = run(t, 30*time.Second, oldSkrog, "status", "--state-dir", s.stateDir)
+	must(t, out, err, "skrog status after the upgrade")
+	if !regexp.MustCompile(`(?m)^supervisor\s+running`).MatchString(out) {
+		t.Errorf("the supervisor is not running after upgrade --apply (#627):\n%s", out)
+	}
+	procs := processesIn(t, oldDir)
+	if !procs["skrog.exe supervise"] {
+		t.Errorf("no supervisor running from %s after the upgrade; processes there: %v", oldDir, procs)
+	}
+	if !procs["skrogw.exe"] {
+		t.Errorf("no watchdog running from %s after the upgrade; processes there: %v", oldDir, procs)
+	}
+
+	// And it serves: docker through the suite's custom pipe, which the
+	// replacement supervisor had to keep.
+	out, err = dockerE(t, s, 2*time.Minute, "version", "--format", "{{.Server.Version}}")
+	must(t, out, err, "docker version after the upgrade")
+}
+
+// processesIn lists the skrog processes whose executable is in dir, as
+// "skrog.exe supervise" for a supervisor and the image name otherwise.
+func processesIn(t *testing.T, dir string) map[string]bool {
+	t.Helper()
+	script := `Get-CimInstance Win32_Process -Filter "Name like 'skrog%'" | ` +
+		`ForEach-Object { "$($_.ExecutablePath)|$($_.CommandLine)" }`
+	out, err := exec.Command("powershell", "-NoProfile", "-Command", script).CombinedOutput()
+	if err != nil {
+		t.Logf("listing processes: %v\n%s", err, out)
+	}
+	found := map[string]bool{}
+	for _, line := range strings.Split(strings.ReplaceAll(string(out), "\r", ""), "\n") {
+		exe, cmdline, ok := strings.Cut(line, "|")
+		if !ok || !strings.EqualFold(filepath.Dir(exe), dir) {
+			continue
+		}
+		name := strings.ToLower(filepath.Base(exe))
+		if name == "skrog.exe" && strings.Contains(cmdline, " supervise") {
+			name = "skrog.exe supervise"
+		}
+		found[name] = true
+	}
+	return found
 }
 
 // skrogContextEndpoint reports where the machine's shared `skrog` docker
