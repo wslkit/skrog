@@ -60,8 +60,9 @@ func checkPublishedPorts() Check {
 		}
 		r.Remedy = "`skrog config set network.publish-scope lan` relays published ports to " +
 			"every interface (opt-in: it puts your containers on the network). " +
-			"Or set networkingMode=mirrored in ~/.wslconfig, which changes every WSL distro " +
-			"on the machine -- see `skrog wsl-config`. Neither is needed if localhost is all you use."
+			"Or switch WSL to mirrored networking (Windows 11 22H2+) with " +
+			"`skrog config set wsl.networking-mode mirrored` and `skrog wsl-config apply`, " +
+			"which changes every WSL distro on the machine. Neither is needed if localhost is all you use."
 		return r
 	}
 	return c

@@ -57,9 +57,10 @@ unmeasured Desktop comparisons.)*
        on the Windows side, so nothing else on your network can reach the container.
        Testing a web app from your phone is the usual way people meet this.
        fix: `skrog config set network.publish-scope lan` relays published ports to
-            every interface (opt-in: it puts your containers on the network). Or set
-            networkingMode=mirrored in ~/.wslconfig, which changes every WSL distro
-            on the machine -- see `skrog wsl-config`. Neither is needed if localhost
+            every interface (opt-in: it puts your containers on the network). Or
+            switch WSL to mirrored networking (Windows 11 22H2+) with `skrog config
+            set wsl.networking-mode mirrored` and `skrog wsl-config apply`, which
+            changes every WSL distro on the machine. Neither is needed if localhost
             is all you use.
 ```
 
@@ -141,19 +142,23 @@ as you, so those are skipped with a line in `supervisor.log`.
 
 ### The other route: mirrored networking
 
-```ini
-# ~/.wslconfig
-[wsl2]
-networkingMode=mirrored
+```
+skrog config set wsl.networking-mode mirrored
+skrog wsl-config apply
 ```
 
-WSL then gives the distro the host's own interfaces, and published ports land
-on them with no relay involved.
+That writes `networkingMode=mirrored`, `dnsTunneling=true` and `autoProxy=true`
+under `[wsl2]` in `~/.wslconfig`. WSL then gives the distro the host's own
+interfaces, and published ports land on them with no relay involved. It takes
+effect when the WSL VM next starts.
 
 It is a **machine-wide** change: every WSL2 distro you have gets it, along with
 different DNS and firewall behaviour. That is the same bar
-[`skrog wsl-config`](vm-sizing.md) applies to VM sizing — Skrog will show you
-the change and apply it if you ask, and will not do it on your behalf.
+[`skrog wsl-config`](vm-sizing.md) applies to VM sizing: `apply` shows the diff
+and what it changes, asks, and writes nothing unless you say yes (`--yes` for
+a runner whose owner has decided). It refuses on Windows 10 and on WSL before
+2.0.9, where WSL would ignore the setting. `skrog config set
+wsl.networking-mode nat` puts it back.
 
 If you already run mirrored networking, you need none of this and `skrog
 doctor` will say so.
@@ -164,7 +169,7 @@ doctor` will say so.
 |---|---|
 | `localhost` only, which is most of the time | nothing; this is the default |
 | one machine's containers reachable on your network | `network.publish-scope lan` |
-| every WSL distro to share the host's network | `networkingMode=mirrored` |
+| every WSL distro to share the host's network | `wsl.networking-mode mirrored` |
 
 `publish-scope` is the narrower tool: it touches Skrog's engine and nothing
 else on the machine.

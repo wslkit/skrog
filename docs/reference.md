@@ -354,7 +354,7 @@ asks for one):
   network.import-host-cas   trust the host's root CA store inside the engine
                              (the fix for a TLS-inspecting proxy; on/off)
 
-WSL2 VM (wsl.memory, wsl.processors, wsl.swap, wsl.auto-memory-reclaim, wsl.virtiofs) are set here but written to
+WSL2 VM (wsl.memory, wsl.processors, wsl.swap, wsl.auto-memory-reclaim, wsl.virtiofs, wsl.networking-mode) are set here but written to
 ~/.wslconfig, which every WSL2 distro on the machine shares. They need
 `skrog wsl-config apply` to be written and a `wsl --shutdown` to take effect,
 so they live under `skrog wsl-config --help` with the diff and the caveats.
@@ -1501,14 +1501,15 @@ right-size the WSL2 VM: show and apply ~/.wslconfig sizing, with consent
 usage: skrog wsl-config [show|apply] [--yes] [--json]
 
 Right-sizes the WSL2 VM the engine runs in: memory, processors, swap and
-autoMemoryReclaim, plus virtiofs for how Windows drives are mounted. Those
-live in %USERPROFILE%\.wslconfig, which is GLOBAL — every WSL2 distro on this
-machine shares it, Docker Desktop's included — so Skrog records what you asked
-for and writes it only when you say so:
+autoMemoryReclaim, virtiofs for how Windows drives are mounted, and the
+networking mode. Those live in %USERPROFILE%\.wslconfig, which is GLOBAL —
+every WSL2 distro on this machine shares it, Docker Desktop's included — so
+Skrog records what you asked for and writes it only when you say so:
 
   skrog config set wsl.memory 4GB
   skrog config set wsl.processors 2
   skrog config set wsl.virtiofs true   # faster /mnt/c; needs WSL 2.9+ (stable: 3.0)
+  skrog config set wsl.networking-mode mirrored   # for VPNs; Windows 11 22H2+
   skrog wsl-config apply            # shows the diff, asks, then writes
 
   show     the effective limits and any pending changes (default)
@@ -1516,6 +1517,12 @@ for and writes it only when you say so:
 
 --yes skips the prompt, for a runner where the owner has already decided;
 re-running it changes nothing.
+
+wsl.networking-mode mirrored writes networkingMode=mirrored, dnsTunneling=true
+and autoProxy=true: the distros share Windows' interfaces, VPN routes and DNS
+(see docs/vpn.md). It changes how EVERY distro reaches the network, so apply
+explains that before asking, and refuses where WSL would ignore it (Windows 10,
+WSL before 2.0.9). "nat" puts networkingMode back.
 
 Sizing takes effect when the WSL VM next starts. Skrog will not restart it:
 the only way is `wsl --shutdown`, which stops every distro on the machine.

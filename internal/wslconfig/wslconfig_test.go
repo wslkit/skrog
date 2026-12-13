@@ -250,7 +250,10 @@ func TestValidate(t *testing.T) {
 		{"processors", "-1"},  //
 		{"processors", "two"}, //
 		{"autoMemoryReclaim", "yes"},
-		{"networkingMode", "mirrored"}, // not ours to write
+		{"networkingMode", "bridged"},     // not a mode the preset writes
+		{"networkingMode", "virtioproxy"}, // nor this one: unmeasured
+		{"dnsTunneling", "yes"},
+		{"firewall", "true"}, // not managed at all
 	}
 	for _, c := range bad {
 		if _, err := wslconfig.Validate(c.key, c.in); err == nil {
@@ -286,7 +289,7 @@ func TestBytes(t *testing.T) {
 }
 
 func TestAllReportsOnlyManagedKeys(t *testing.T) {
-	p := write(t, "[wsl2]\nmemory=4GB\nnetworkingMode=mirrored\nswap=0\n")
+	p := write(t, "[wsl2]\nmemory=4GB\nfirewall=false\nswap=0\n")
 	f := load(t, p)
 	all := f.All()
 	if len(all) != 2 || all["memory"] != "4GB" || all["swap"] != "0" {

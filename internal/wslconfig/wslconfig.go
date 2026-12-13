@@ -74,15 +74,96 @@ const (
 	// bind-mounted into a container reads about 4x faster and lists a
 	// directory about 3x faster, with writes a modest and noisy gain.
 	KeyVirtiofs = "virtiofs"
+
+	// The networking keys (#540). Written only as the preset NetworkingPreset
+	// returns, never one by one: they change how every distro on the machine
+	// reaches the network, and the combination is what was measured.
+	KeyNetworkingMode = "networkingMode"
+	KeyDNSTunneling   = "dnsTunneling"
+	KeyAutoProxy      = "autoProxy"
 )
 
 // Managed lists them in display order. Deliberately short: these are the knobs
-// a runner owner sets deliberately. Networking keys (networkingMode,
-// dnsTunneling, autoProxy) stay doctor's advice rather than something an
-// install writes, because they change how every distro on the machine reaches
-// the network.
+// a runner owner sets deliberately. Nothing writes any of them unasked,
+// install included; `skrog wsl-config apply` shows the diff and asks.
 func Managed() []string {
-	return []string{KeyMemory, KeyProcessors, KeySwap, KeyAutoMemoryReclaim, KeyVirtiofs}
+	return []string{KeyMemory, KeyProcessors, KeySwap, KeyAutoMemoryReclaim, KeyVirtiofs,
+		KeyNetworkingMode, KeyDNSTunneling, KeyAutoProxy}
+}
+
+// The values of Skrog's wsl.networking-mode setting.
+const (
+	NetworkingMirrored = "mirrored"
+	NetworkingNAT      = "nat"
+)
+
+// NetworkingPreset is what wsl.networking-mode writes (#540).
+//
+// mirrored is the fix docs/vpn.md has long told people to type by hand: the
+// distro shares Windows' interfaces, so it gets the VPN's routes; DNS is
+// answered by Windows (dnsTunneling), which is what split-DNS VPNs need; and
+// the distro inherits Windows' proxy settings (autoProxy). nat puts the mode
+// back and leaves the other two alone, since both also work under NAT.
+func NetworkingPreset(mode string) map[string]string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case NetworkingMirrored:
+		return map[string]string{
+			KeyNetworkingMode: NetworkingMirrored,
+			KeyDNSTunneling:   "true",
+			KeyAutoProxy:      "true",
+		}
+	case NetworkingNAT:
+		return map[string]string{KeyNetworkingMode: NetworkingNAT}
+	}
+	return nil
+}
+
+// MinBuildMirrored is the first Windows build with mirrored networking and
+// DNS tunnelling: Windows 11 22H2. On Windows 10, WSL warns that the mode is
+// unsupported and falls back to NAT, so writing it there buys nothing.
+const MinBuildMirrored = 22621
+
+// MinWSLNetworking is the WSL release that reads dnsTunneling and autoProxy
+// under [wsl2]. Before it they were [experimental] keys, and under [wsl2]
+// they would be ignored.
+const MinWSLNetworking = "2.0.9"
+
+// CheckNetworking says why the preset for mode cannot take effect on this
+// machine, or nil when it can. nat is always allowed: it is WSL's default.
+// An unknown WSL version is not refused, since the CLI reports none on some
+// in-box builds that are long past 2.0.9.
+func CheckNetworking(mode string, windowsBuild uint32, wslVersion string) error {
+	if !strings.EqualFold(strings.TrimSpace(mode), NetworkingMirrored) {
+		return nil
+	}
+	if windowsBuild != 0 && windowsBuild < MinBuildMirrored {
+		return fmt.Errorf("mirrored networking needs Windows 11 22H2 or later (build %d); this is build %d, where WSL ignores it and stays on NAT",
+			MinBuildMirrored, windowsBuild)
+	}
+	if wslVersion != "" && versionBefore(wslVersion, MinWSLNetworking) {
+		return fmt.Errorf("mirrored networking with dnsTunneling and autoProxy needs WSL %s or later; this is %s (`wsl --update`)",
+			MinWSLNetworking, wslVersion)
+	}
+	return nil
+}
+
+// versionBefore compares dotted numeric versions; a part that does not parse
+// counts as 0.
+func versionBefore(v, min string) bool {
+	a, b := strings.Split(v, "."), strings.Split(min, ".")
+	for i := 0; i < len(a) || i < len(b); i++ {
+		var x, y int
+		if i < len(a) {
+			x, _ = strconv.Atoi(a[i])
+		}
+		if i < len(b) {
+			y, _ = strconv.Atoi(b[i])
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
 }
 
 // Path is ~/.wslconfig.
@@ -375,7 +456,13 @@ func Validate(key, value string) (string, error) {
 			return strings.ToLower(v), nil
 		}
 		return "", fmt.Errorf("%s: %q is not gradual, dropcache or disabled", key, value)
-	case KeyVirtiofs:
+	case KeyNetworkingMode:
+		switch strings.ToLower(v) {
+		case NetworkingMirrored, NetworkingNAT:
+			return strings.ToLower(v), nil
+		}
+		return "", fmt.Errorf("%q is not mirrored or nat", value)
+	case KeyVirtiofs, KeyDNSTunneling, KeyAutoProxy:
 		switch strings.ToLower(v) {
 		case "true", "false":
 			return strings.ToLower(v), nil

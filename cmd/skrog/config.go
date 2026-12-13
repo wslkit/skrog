@@ -117,12 +117,12 @@ asks for one):
 		// wsl.virtiofs true` is a real command, and a help page listing every
 		// other family but not this one reads as though it were not.
 		fmt.Fprintf(os.Stderr, `
-WSL2 VM (%s, %s, %s, %s, %s) are set here but written to
+WSL2 VM (%s, %s, %s, %s, %s, %s) are set here but written to
 ~/.wslconfig, which every WSL2 distro on the machine shares. They need
 `+"`skrog wsl-config apply`"+` to be written and a `+"`wsl --shutdown`"+` to take effect,
 so they live under `+"`skrog wsl-config --help`"+` with the diff and the caveats.
 `, config.KeyWSLMemory, config.KeyWSLProcessors, config.KeyWSLSwap,
-			config.KeyWSLAutoMemoryReclaim, config.KeyWSLVirtiofs)
+			config.KeyWSLAutoMemoryReclaim, config.KeyWSLVirtiofs, config.KeyWSLNetworkingMode)
 		fmt.Fprintf(os.Stderr, "\nExit codes: 0 ok, %d error, %d usage.\n", exitError, exitUsage)
 		fs.PrintDefaults()
 	}

@@ -32,7 +32,7 @@ func Applies(key string) string {
 	// by `skrog wsl-config apply`, and read by WSL only when the VM next
 	// starts. Saying "in effect now" is the same false claim the audit log
 	// made for two releases, and it was doing it for every sizing key.
-	if _, ok := WSLKeys[key]; ok {
+	if IsWSLKey(key) {
 		return AppliesOnWSLApply
 	}
 	if strings.HasPrefix(key, "hook.") {

@@ -41,8 +41,15 @@ standard-user cmdlet, **no elevation**.
 The strongest fix for a split-tunnel VPN is **mirrored networking**, a global
 WSL2 setting that lets every distro share the host's VPN routes and DNS. It lives
 in `~/.wslconfig`, and because it affects **every** WSL2 distro on the machine —
-not just Skrog's — Skrog does not edit it for you. Add it yourself and restart
-WSL:
+not just Skrog's — Skrog never writes it unasked. Ask for it, review the diff,
+and say yes:
+
+```
+skrog config set wsl.networking-mode mirrored
+skrog wsl-config apply
+```
+
+That writes these keys, and nothing else in the file moves:
 
 ```ini
 # ~/.wslconfig
@@ -52,8 +59,12 @@ dnsTunneling=true
 autoProxy=true
 ```
 
-`dnsTunneling` and `autoProxy` require WSL 2.0.9+ (`wsl --version`). After editing,
-restart WSL for the change to take effect, then `skrog start`.
+It needs Windows 11 22H2 or later and WSL 2.0.9 or later (`wsl --version`);
+`apply` refuses on anything older, where WSL would ignore the setting. On a
+runner, `skrog wsl-config apply --yes` skips the question and changes nothing
+when run again. The change takes effect when the WSL VM next starts: `wsl
+--shutdown` when nothing else is running, then `skrog start`. To undo it,
+`skrog config set wsl.networking-mode nat` and apply again.
 
 If the engine still stalls on large pulls, the remaining lever is the engine's
 own MTU. Unlike `~/.wslconfig`, that is Skrog's distro, so there is a command

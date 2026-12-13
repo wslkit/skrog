@@ -60,7 +60,15 @@ func checkVPN() Check {
 
 		var remedy strings.Builder
 		remedy.WriteString("if pulls hang or containers cannot resolve names on the VPN:\n")
-		if len(wslKeys) > 0 {
+		if wslSeen["networkingMode"] == "mirrored" {
+			// The preset writes exactly this, with the diff and consent
+			// `wsl-config apply` always shows (#540).
+			remedy.WriteString("      1. switch WSL to mirrored networking (affects ALL WSL2 distros; " +
+				"apply shows the diff and asks first):\n" +
+				"         skrog config set wsl.networking-mode mirrored\n" +
+				"         skrog wsl-config apply\n" +
+				"         then `wsl --shutdown` when nothing else is running\n")
+		} else if len(wslKeys) > 0 {
 			sort.Strings(wslKeys)
 			remedy.WriteString("      1. add to ~/.wslconfig under [wsl2], then `wsl --shutdown` " +
 				"(affects ALL WSL2 distros, so review first):\n")
