@@ -1570,18 +1570,43 @@ nodes:
 	kubeconfig := filepath.Join(dir, "kubeconfig")
 	env := append(s.dockerEnv(), "DOCKER_HOST="+dockerHost, "KUBECONFIG="+kubeconfig)
 
+	// Every step is timed and logged, on success too (#555): the 2026-10-20
+	// nightly failed on a kubectl timeout on a runner that was slow throughout,
+	// and nothing said where the time had gone. A slow night should show up in
+	// the log before it becomes a failure.
+	step := func(timeout time.Duration, name string, args ...string) (string, error) {
+		t.Helper()
+		start := time.Now()
+		out, err := runEnv(t, env, timeout, name, args...)
+		verdict := "ok"
+		if err != nil {
+			verdict = "FAILED"
+		}
+		t.Logf("kind step %-40s %8s  %s", filepath.Base(name)+" "+strings.Join(args[:min(2, len(args))], " "),
+			time.Since(start).Round(100*time.Millisecond), verdict)
+		return out, err
+	}
+
 	// Pulling the node image is the slow part; a first run can take minutes.
-	out, err := runEnv(t, env, 15*time.Minute, kind, "create", "cluster",
+	out, err := step(15*time.Minute, kind, "create", "cluster",
 		"--name", cluster, "--config", cfg, "--wait", "180s")
 	if err != nil {
+		dumpKindState(t, env, kubectl, s.docker, cluster)
 		runEnv(t, env, 5*time.Minute, kind, "delete", "cluster", "--name", cluster)
 		t.Fatalf("kind create cluster: %v\n%s", err, out)
 	}
 	defer runEnv(t, env, 5*time.Minute, kind, "delete", "cluster", "--name", cluster)
+	// Registered after the delete, so it runs first: the state is gone once
+	// the cluster is.
+	defer func() {
+		if t.Failed() {
+			dumpKindState(t, env, kubectl, s.docker, cluster)
+		}
+	}()
 
 	// kind's kubeconfig says https://0.0.0.0:6443 and that is what works from
 	// Windows; rewriting it to 127.0.0.1 fails certificate verification.
-	out, err = runEnv(t, env, 2*time.Minute, kubectl, "get", "nodes", "--no-headers")
+	out, err = step(2*time.Minute, kubectl, "get", "nodes", "--no-headers")
 	must(t, out, err, "kubectl get nodes")
 	if !strings.Contains(out, "Ready") {
 		t.Fatalf("no Ready node:\n%s", out)
@@ -1615,20 +1640,22 @@ spec:
 	if err := os.WriteFile(svc, []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, err = runEnv(t, env, 2*time.Minute, kubectl, "apply", "-f", svc)
+	out, err = step(2*time.Minute, kubectl, "apply", "-f", svc)
 	must(t, out, err, "kubectl apply")
-	out, err = runEnv(t, env, 5*time.Minute, kubectl, "rollout", "status", "deployment/web", "--timeout=240s")
+	out, err = step(5*time.Minute, kubectl, "rollout", "status", "deployment/web", "--timeout=240s")
 	must(t, out, err, "kubectl rollout status")
 
 	// The point of the whole stage: a pod answering on the Windows side.
 	client := &http.Client{Timeout: 5 * time.Second}
-	deadline := time.Now().Add(2 * time.Minute)
+	start := time.Now()
+	deadline := start.Add(2 * time.Minute)
 	for {
 		resp, err := client.Get("http://127.0.0.1:" + nodePort + "/")
 		if err == nil {
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK && strings.Contains(string(body), "nginx") {
+				t.Logf("kind step %-40s %8s  ok", "NodePort from Windows", time.Since(start).Round(100*time.Millisecond))
 				t.Logf("NodePort %s served nginx from the cluster to Windows", nodePort)
 				return
 			}
@@ -1638,6 +1665,31 @@ spec:
 		}
 		time.Sleep(3 * time.Second)
 	}
+}
+
+// dumpKindState logs what a failed kind stage needs to be diagnosed, before
+// the cluster is torn down and the evidence with it (#555). Every command is
+// bounded and best-effort: a cluster that failed may not answer at all, and
+// the dump must not turn one failure into a hung suite.
+func dumpKindState(t *testing.T, env []string, kubectl, docker, cluster string) {
+	t.Helper()
+	t.Log("---- kind diagnostics (the stage failed) ----")
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{kubectl, []string{"get", "nodes,pods", "-A", "-o", "wide"}},
+		{kubectl, []string{"get", "events", "-A", "--sort-by=.lastTimestamp"}},
+		{kubectl, []string{"describe", "nodes"}},
+		// Whatever is not up. Running pods that are not Ready show in the
+		// listing above; describing every pod would bury the one that matters.
+		{kubectl, []string{"describe", "pods", "-A", "--field-selector=status.phase!=Running,status.phase!=Succeeded"}},
+		{docker, []string{"logs", "--tail", "200", cluster + "-control-plane"}},
+	} {
+		out, err := runEnv(t, env, time.Minute, c.name, c.args...)
+		t.Logf("$ %s %s (err: %v)\n%s", filepath.Base(c.name), strings.Join(c.args, " "), err, out)
+	}
+	t.Log("---- end kind diagnostics ----")
 }
 
 func stageExec(t *testing.T, s *state) {
