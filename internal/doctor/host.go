@@ -119,6 +119,10 @@ type Facts struct {
 	// or "" when none was recorded. Compared with Session0.AutostartConfigured,
 	// it tells "turned off on purpose" from "went missing".
 	AutostartIntent string
+	// AuditEventLog is the `audit.eventlog` setting (#585), and
+	// EventSourceRegistered whether the "Skrog" Event Log source is registered.
+	AuditEventLog         bool
+	EventSourceRegistered bool
 	// enableAutostart re-registers the logon entry for --fix; nil when the
 	// caller supplied none. Unexported: a capability, not a fact to report.
 	enableAutostart func() error
@@ -296,6 +300,9 @@ type GatherOptions struct {
 	// the Run entry, for --fix; nil disables the fix.
 	AutostartIntent string
 	EnableAutostart func() error
+	// EventSourceRegistered reports whether the Event Log source is registered;
+	// supplied by the caller because the registry read is Windows-only.
+	EventSourceRegistered bool
 	// PublishedPorts lists what running containers publish, supplied by the
 	// caller for the same reason: it needs the engine transport, which lives in
 	// cmd/skrog and which this package deliberately knows nothing about.
@@ -323,8 +330,9 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		Desired:    string(supervise.ReadDesired(stateDir)),
 		Session0:   Session0Info{AutostartConfigured: opts.AutostartConfigured},
 
-		AutostartIntent: opts.AutostartIntent,
-		enableAutostart: opts.EnableAutostart,
+		AutostartIntent:       opts.AutostartIntent,
+		enableAutostart:       opts.EnableAutostart,
+		EventSourceRegistered: opts.EventSourceRegistered,
 	}
 
 	f.WSLFastPath, f.WSLFastPathWhy = w.Accelerated()
@@ -377,6 +385,7 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		f.DiskWarnBelow = c.DiskWarnBelow
 		f.EmulationPlatforms = c.EmulationPlatforms
 		f.PublishScopeLAN = c.PublishScope == config.PublishScopeLAN
+		f.AuditEventLog = c.AuditEventLog
 	}
 
 	// GPU distro probes only when the engine is already up: GPUAvailable uses

@@ -14,6 +14,14 @@ useful than saying where the real one is.
 
 ### Added
 
+- **Audit records can go to the Windows Event Log** (#585). Run
+  `skrog config set audit.eventlog on` and each record also lands in the Application log
+  under the source "Skrog", so Windows Event Forwarding and SIEM agents collect it with no
+  log shipper. The message is the same JSON line `audit.log` holds. Each action has a
+  stable event ID, listed in docs/audit.md (a pull is 100, a container create 110). A
+  call the policy gate refused is a warning, under the action's ID plus 400. The setting
+  is independent of `audit`, and it is followed live. `skrog doctor` warns while it is on
+  and the source is not registered, which needs one elevated command.
 - **The acceptance suite runs a real `skrog upgrade --apply`** (#629). It builds this
   source twice, as an older and a newer version, serves the newer one as a local release,
   upgrades a running install, and checks that the supervisor and its watchdog come back

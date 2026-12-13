@@ -51,6 +51,13 @@ func HookKeys() []string {
 // the setting live, and opens or closes the log as it flips (#202).
 const KeyAudit = "audit"
 
+// KeyAuditEventLog sends the same records to the Windows Event Log (#585),
+// under the "Skrog" source in the Application log, so Windows Event
+// Forwarding and the SIEM agents that read the Event Log collect them with no
+// log shipper. Independent of KeyAudit: either, both or neither. Followed
+// live, like KeyAudit.
+const KeyAuditEventLog = "audit.eventlog"
+
 // Corporate-network keys (#62), applied to the engine on its next start --
 // `skrog restart` is the way to ask for one. The supervisor re-reads them at
 // every engine start rather than capturing them at launch, which is what
@@ -201,6 +208,8 @@ type Config struct {
 	IdleTimeout time.Duration
 	// Audit enables the container-affecting API audit log.
 	Audit bool
+	// AuditEventLog sends the audit records to the Windows Event Log too.
+	AuditEventLog bool
 	// Proxy / NoProxy configure dockerd's registry proxy; ImportHostCAs trusts
 	// the host root CA store inside the engine.
 	Proxy         string
@@ -286,6 +295,7 @@ func Load(stateDir string) (Config, error) {
 		c.IdleTimeout = d
 	}
 	c.Audit = raw[KeyAudit] == "on"
+	c.AuditEventLog = raw[KeyAuditEventLog] == "on"
 	c.Proxy = raw[KeyProxy]
 	c.NoProxy = raw[KeyNoProxy]
 	c.ImportHostCAs = raw[KeyImportHostCAs] == "on"
@@ -356,6 +366,7 @@ var validators = map[string]func(string) (string, error){
 	KeyHookOnIdleStop:     validateHookPath,
 	KeyHookOnWake:         validateHookPath,
 	KeyAudit:              validateOnOff,
+	KeyAuditEventLog:      validateOnOff,
 	KeyProxy:              validateProxy,
 	KeyNoProxy:            func(v string) (string, error) { return strings.TrimSpace(v), nil },
 	KeyImportHostCAs:      validateOnOff,
@@ -522,7 +533,7 @@ func Get(stateDir, key string) (string, error) {
 
 func defaultFor(key string) string {
 	switch key {
-	case KeyAudit, KeyImportHostCAs, KeyGPU, KeyGUI, KeyVerifySignature:
+	case KeyAudit, KeyAuditEventLog, KeyImportHostCAs, KeyGPU, KeyGUI, KeyVerifySignature:
 		return "off"
 	case KeyIdleTimeout:
 		return DefaultIdleTimeout.String()

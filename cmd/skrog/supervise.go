@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wslkit/skrog/internal/audit"
 	"github.com/wslkit/skrog/internal/config"
 	"github.com/wslkit/skrog/internal/dockerctx"
 	"github.com/wslkit/skrog/internal/hostca"
@@ -338,25 +337,7 @@ flags:
 	// gate (#120) wrap it. Both follow their file live — neither is captured
 	// here — because this process outlives `skrog restart`, so anything read
 	// once at startup can only be changed by killing it.
-	auditPath := filepath.Join(opts.StateDir, "audit.log")
-	auditor := &audit.Switch{
-		Enabled: func() bool { return cfg.Config().Audit },
-		Open: func() (io.WriteCloser, error) {
-			return logging.NewRotatingWriter(auditPath, 0, 0)
-		},
-		OnChange: func(enabled bool, err error) {
-			switch {
-			case err != nil:
-				// Loud: an operator who turned auditing on believes it is on.
-				log.Error("audit log could not be opened; auditing stays OFF",
-					"path", auditPath, "error", err)
-			case enabled:
-				log.Info("audit log enabled", "path", auditPath)
-			default:
-				log.Info("audit log disabled")
-			}
-		},
-	}
+	auditor := newAuditSinks(opts.StateDir, cfg, log)
 	defer auditor.Close()
 
 	// The gate is always installed and re-reads policy.yaml when it changes,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/wslkit/skrog/internal/autostart"
 	"github.com/wslkit/skrog/internal/doctor"
+	"github.com/wslkit/skrog/internal/logging"
 	"github.com/wslkit/skrog/internal/provision"
 	"github.com/wslkit/skrog/internal/prune"
 	"github.com/wslkit/skrog/internal/regcache"
@@ -59,6 +60,8 @@ flags:
 		SkrogBin:            skrogBin,
 		AppVersion:          buildVersion,
 		AutostartConfigured: autostartOn,
+		// For the audit.eventlog check (#585).
+		EventSourceRegistered: logging.EventSourceRegistered(),
 		// The recorded choice, and the one repair doctor may make with it (#515).
 		AutostartIntent: readAutostart(opts.StateDir).Recorded,
 		EnableAutostart: func() error {

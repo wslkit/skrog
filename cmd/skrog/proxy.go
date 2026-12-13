@@ -4,14 +4,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 
-	"github.com/wslkit/skrog/internal/audit"
 	"github.com/wslkit/skrog/internal/config"
 	"github.com/wslkit/skrog/internal/dockerctx"
-	"github.com/wslkit/skrog/internal/logging"
 	"github.com/wslkit/skrog/internal/pipeproxy"
 	"github.com/wslkit/skrog/internal/policy"
 	"github.com/wslkit/skrog/internal/provision"
@@ -146,12 +142,7 @@ flags:
 		watcher.OnError = func(err error) {
 			log.Error("policy file is not valid", "error", err, "path", policy.Path(sd))
 		}
-		auditor := &audit.Switch{
-			Enabled: func() bool { return settings.Config().Audit },
-			Open: func() (io.WriteCloser, error) {
-				return logging.NewRotatingWriter(filepath.Join(sd, "audit.log"), 0, 0)
-			},
-		}
+		auditor := newAuditSinks(sd, settings, log)
 		defer auditor.Close()
 		// Provenance too, for the same reason the gate is here: this bridge
 		// serves the same engine, so a rule that stopped at the supervisor's

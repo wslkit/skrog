@@ -108,3 +108,26 @@ func (s *Switch) closeLocked() error {
 	s.w, s.log = nil, nil
 	return err
 }
+
+// Sinks fans each observation out to several sinks, for the bridge, which
+// takes one: the file log and the Event Log (#585) are two Switches, each
+// following its own setting.
+type Sinks []*Switch
+
+// Observe passes the call to every sink.
+func (ss Sinks) Observe(start time.Time, method, path, rawQuery string, status int, err error) {
+	for _, s := range ss {
+		s.Observe(start, method, path, rawQuery, status, err)
+	}
+}
+
+// Close closes every sink and returns the first error.
+func (ss Sinks) Close() error {
+	var first error
+	for _, s := range ss {
+		if err := s.Close(); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}

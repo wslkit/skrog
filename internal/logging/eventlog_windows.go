@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 
+	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc/eventlog"
 )
 
@@ -79,4 +80,16 @@ func (h *EventLogHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 
 func (h *EventLogHandler) WithGroup(name string) slog.Handler {
 	return &EventLogHandler{inner: h.inner.WithGroup(name), log: h.log}
+}
+
+// EventSourceRegistered reports whether the source is registered, by reading
+// the key RegisterEventSource writes. Reading it needs no elevation.
+func EventSourceRegistered() bool {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE,
+		`SYSTEM\CurrentControlSet\Services\EventLog\Application\`+EventSource, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	k.Close()
+	return true
 }
