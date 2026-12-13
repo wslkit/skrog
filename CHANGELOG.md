@@ -12,6 +12,13 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`skrog upgrade --apply` no longer says the watchdog updates at your next logon**
+  (#627). Since 0.15.1 the watchdog restarts with the supervisor, so only the tray waits
+  for its next start. `skrog upgrade --help` and docs/upgrading.md said the same thing and
+  are corrected too.
+
 ## [0.15.1] — 2026-12-12
 
 A fix release. `skrog upgrade --apply` now starts the supervisor again after replacing the

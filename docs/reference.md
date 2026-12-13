@@ -1419,10 +1419,10 @@ as it was.
   --yes       do not ask (runners)
   --force     replace the binary even when a package manager owns this install
 
---apply replaces the files. skrog.exe takes effect immediately, because the
-supervisor is recycled onto the new one; skrogw.exe and skrogtray.exe take
-effect when those processes next start, which for most people is the next
-logon. The command says which is which rather than implying it all swapped.
+--apply replaces the files. skrog.exe and skrogw.exe take effect immediately,
+because a running supervisor is restarted onto the new binary along with its
+watchdog; skrogtray.exe takes effect when the tray next starts. The command
+says which is which rather than implying it all swapped.
 
 Why this is not just a convenience: the engines `skrog engine upgrade` can
 reach are pinned in THIS binary's manifest. A newer engine can therefore need

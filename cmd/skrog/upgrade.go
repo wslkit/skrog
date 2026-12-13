@@ -58,10 +58,10 @@ as it was.
   --yes       do not ask (runners)
   --force     replace the binary even when a package manager owns this install
 
---apply replaces the files. skrog.exe takes effect immediately, because the
-supervisor is recycled onto the new one; skrogw.exe and skrogtray.exe take
-effect when those processes next start, which for most people is the next
-logon. The command says which is which rather than implying it all swapped.
+--apply replaces the files. skrog.exe and skrogw.exe take effect immediately,
+because a running supervisor is restarted onto the new binary along with its
+watchdog; skrogtray.exe takes effect when the tray next starts. The command
+says which is which rather than implying it all swapped.
 
 Why this is not just a convenience: the engines `+"`skrog engine upgrade`"+` can
 reach are pinned in THIS binary's manifest. A newer engine can therefore need
@@ -495,11 +495,10 @@ func applyApp(version, stateDir string) int {
 	}
 
 	// Stated rather than probed. Which processes are still on the old image is
-	// fixed by design -- skrog.exe is live now via the recycle above, the other
-	// two at their next start -- and the obvious probe was wrong twice over
-	// (see upgrade.SwapResult).
-	fmt.Println("\nnote: skrogw.exe and skrogtray.exe pick up the new build when they next\n" +
-		"      start — the tray on relaunch, the watchdog at your next logon.")
+	// fixed by design -- the supervisor and its watchdog are live now via the
+	// restart above (#627), the tray at its next start -- and the obvious probe
+	// was wrong twice over (see upgrade.SwapResult).
+	fmt.Println("\nnote: skrogtray.exe picks up the new build when the tray next starts.")
 	fmt.Printf("\nskrog %s is installed. `skrog version` confirms it.\n", version)
 	return exitOK
 }

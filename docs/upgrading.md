@@ -99,9 +99,11 @@ leaves the install exactly as it was. It is not signed yet (#77) — but the
 alternative it replaces is `irm https://… | iex`, a script from the internet run
 with no check at all, so this is the tighter loop of the two.
 
-`skrog.exe` takes effect immediately, because the supervisor is recycled onto
-it. `skrogw.exe` and `skrogtray.exe` take effect when those processes next start
-— the tray on relaunch, the watchdog at your next logon. The previous binaries
+`skrog.exe` and `skrogw.exe` take effect immediately: a running supervisor is
+restarted onto the new binary, and its watchdog with it. `skrogtray.exe` takes
+effect when the tray next starts. Before 0.15.1 the supervisor was stopped and
+not started again, so docker could not connect until `skrog start`
+([#627](https://github.com/wslkit/skrog/issues/627)). The previous binaries
 stay as `.old` beside them until the next run clears them, because Windows will
 not delete an image a process is still executing.
 
