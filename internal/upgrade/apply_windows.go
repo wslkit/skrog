@@ -82,6 +82,9 @@ func SwapBinaries(dir, staged string) (SwapResult, error) {
 		// to tell which is which. CleanOld on the next run clears the way.
 		if err := os.Rename(cur, cur+oldSuffix); err != nil {
 			undo()
+			if _, statErr := os.Stat(cur + oldSuffix); statErr == nil {
+				return SwapResult{}, &OldStillRunningError{Name: name, Err: err}
+			}
 			return SwapResult{}, fmt.Errorf("moving %s aside: %w", name, err)
 		}
 		renamed = append(renamed, name)
@@ -130,3 +133,28 @@ func copyFile(src, dst string) error {
 	}
 	return os.WriteFile(dst, b, 0o755)
 }
+
+// OldStillRunningError is a swap refused because the previous upgrade's copy
+// of a binary, name+".old", is still running and so can be neither deleted nor
+// replaced. Nearly always the tray: it moves onto a new build only when it
+// next starts, so a second upgrade before then used to fail with a bare
+// "moving skrogtray.exe aside: Access is denied" and no hint what to do.
+type OldStillRunningError struct {
+	Name string
+	Err  error
+}
+
+func (e *OldStillRunningError) Error() string {
+	what := e.Name
+	switch e.Name {
+	case "skrogtray.exe":
+		what = "the Skrog tray"
+	case "skrogw.exe":
+		what = "the supervisor's watchdog (`skrog restart --supervisor` restarts it)"
+	}
+	return fmt.Sprintf("%s%s from the last upgrade is still running, so it can't be replaced yet: "+
+		"quit %s, or sign out and back in, then run the upgrade again (%v)",
+		e.Name, oldSuffix, what, e.Err)
+}
+
+func (e *OldStillRunningError) Unwrap() error { return e.Err }

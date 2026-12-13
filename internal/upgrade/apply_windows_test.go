@@ -3,8 +3,10 @@
 package upgrade_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/wslkit/skrog/internal/upgrade"
@@ -205,8 +207,18 @@ func TestSwapRefusesWhileAPreviousOldIsStillHeld(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st, "skrog.exe"), []byte("v3"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := upgrade.SwapBinaries(dir, st); err == nil {
+	_, err = upgrade.SwapBinaries(dir, st)
+	if err == nil {
 		t.Skip("this platform replaced a held file; nothing to assert")
+	}
+	// The error has to say what to do; a bare "Access is denied" from the
+	// rename left the user to guess that the old tray was the problem.
+	var still *upgrade.OldStillRunningError
+	if !errors.As(err, &still) || still.Name != "skrog.exe" {
+		t.Errorf("err = %v, want an OldStillRunningError for skrog.exe", err)
+	}
+	if !strings.Contains(err.Error(), "run the upgrade again") {
+		t.Errorf("the error does not say what to do: %v", err)
 	}
 	if got := read(t, filepath.Join(dir, "skrog.exe")); got != "v2" {
 		t.Errorf("skrog.exe = %q after a blocked swap, want v2 left in place", got)

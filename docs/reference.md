@@ -1425,8 +1425,10 @@ as it was.
   --force     replace the binary even when a package manager owns this install
 
 --apply replaces the files. skrog.exe and skrogw.exe take effect immediately,
-because a running supervisor is restarted onto the new binary along with its
-watchdog; skrogtray.exe takes effect when the tray next starts. The command
+because every running supervisor, the default engine's and each named engine's,
+is restarted onto the new binary along with its watchdog; skrogtray.exe takes
+effect when the tray next starts, and a second upgrade before then is refused
+until the tray is quit. The command
 says which is which rather than implying it all swapped.
 
 Why this is not just a convenience: the engines `skrog engine upgrade` can
