@@ -92,7 +92,9 @@ func publishedPorts(dialer pipeproxy.Dialer, log *slog.Logger) func(context.Cont
 				if p.PublicPort == 0 {
 					continue
 				}
-				key := p.Type + "/" + itoa(p.PublicPort)
+				// Keyed with the loopback flag too: a port published on loopback
+				// and on another address is two facts, and only one is relayed.
+				key := p.Type + "/" + itoa(p.PublicPort) + "/" + strconv.FormatBool(net.ParseIP(p.IP).IsLoopback())
 				if seen[key] {
 					continue
 				}
@@ -114,10 +116,18 @@ func publishedPorts(dialer pipeproxy.Dialer, log *slog.Logger) func(context.Cont
 // relayPorts is the same listing reduced to what the relay binds: TCP only,
 // because a stream relay cannot carry datagrams and pretending otherwise would
 // publish a port that silently drops every packet (#405 parked exactly that).
+//
+// And never a port published on loopback (`-p 127.0.0.1:5432:5432`). That
+// is the user saying "not on the network", and the relay's whole job is the
+// network: under publish-scope lan it would open 0.0.0.0:5432 on Windows
+// for it. The forward would then fail, since dockerd answers that port on
+// the distro's loopback only, but a listener on every interface for a port
+// the user kept local is wrong in itself, and being safe should not depend
+// on how dockerd routes.
 func relayPorts(list []doctor.PublishedPort) []portrelay.Port {
 	var out []portrelay.Port
 	for _, p := range list {
-		if !strings.EqualFold(p.Proto, "tcp") {
+		if !strings.EqualFold(p.Proto, "tcp") || doctor.LoopbackOnly(p) {
 			continue
 		}
 		out = append(out, portrelay.Port{Number: p.HostPort, Container: p.Container})

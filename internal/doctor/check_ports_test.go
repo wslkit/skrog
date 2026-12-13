@@ -109,3 +109,24 @@ func TestPublishedPortsCheckIsRegistered(t *testing.T) {
 	}
 	t.Fatal("checkPublishedPorts is not in Registry(), so `skrog doctor` never runs it")
 }
+
+// A port published on loopback is local on purpose: no warning about it not
+// reaching the LAN, and it does not count among the ports that would.
+func TestLoopbackPublishedPortsAreNotAFinding(t *testing.T) {
+	local := []PublishedPort{
+		{Container: "db", HostIP: "127.0.0.1", HostPort: 5432, Proto: "tcp"},
+		{Container: "db", HostIP: "::1", HostPort: 5433, Proto: "tcp"},
+	}
+	if r := portsResult(t, Facts{EngineReachable: true, PublishedPorts: local}); r.Status != Skip {
+		t.Errorf("loopback-only ports: %v %q, want Skip", r.Status, r.Summary)
+	}
+	r := portsResult(t, Facts{EngineReachable: true, PublishedPorts: append(local, published(8080)...)})
+	if r.Status != Warn || strings.Contains(r.Summary, "5432") || !strings.Contains(r.Summary, "8080") {
+		t.Errorf("mixed: %v %q, want a warning about 8080 alone", r.Status, r.Summary)
+	}
+	for _, p := range []PublishedPort{{HostIP: "0.0.0.0"}, {HostIP: "::"}, {HostIP: ""}, {HostIP: "192.168.1.5"}} {
+		if LoopbackOnly(p) {
+			t.Errorf("%q counted as loopback", p.HostIP)
+		}
+	}
+}

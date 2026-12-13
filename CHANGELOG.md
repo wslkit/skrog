@@ -40,6 +40,14 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`network.publish-scope lan` no longer listens for ports published on loopback**
+  (#540). With `-p 127.0.0.1:5432:5432`, the relay opened `0.0.0.0:5432` on Windows,
+  a listener on every interface for a port you kept local. The forward behind it failed,
+  because dockerd answers that port only on the distro's loopback. The relay now skips
+  such ports, and `skrog doctor` no longer warns that they can't be reached from the LAN.
+  docs/ports.md also said ports below 1024 are skipped because binding them needs
+  elevation. That was never true: Windows lets a normal user bind them, and the relay
+  does. What it skips is a port something on Windows already holds, which it logs.
 - **`skrog upgrade --apply` no longer says the watchdog updates at your next logon**
   (#627). Since 0.15.1 the watchdog restarts with the supervisor, so only the tray waits
   for its next start. `skrog upgrade --help` and docs/upgrading.md said the same thing and
