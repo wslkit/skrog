@@ -23,6 +23,7 @@ skrog wsl-config apply          # shows the diff, asks, then writes
 | `wsl.swap` | `swap` | swap file size; `0` disables it |
 | `wsl.auto-memory-reclaim` | `autoMemoryReclaim`, under **`[experimental]`** | `gradual`, `dropcache` or `disabled` — hands idle memory back to Windows |
 | `wsl.virtiofs` | `virtiofs` | `true` mounts Windows drives over virtiofs instead of 9p — see below |
+| `wsl.networking-mode` | `networkingMode`, `dnsTunneling`, `autoProxy` | `mirrored` (all three) or `nat`: how every distro reaches the network, see below |
 
 Every key goes under `[wsl2]` except `autoMemoryReclaim`, which WSL reads only
 as `experimental.autoMemoryReclaim`. Under `[wsl2]` it is ignored, and WSL
@@ -41,10 +42,14 @@ fails at `skrog config set` rather than silently sizing the VM as something
 else. `memory=4` in `.wslconfig` means *four bytes*; `skrog config set
 wsl.memory 4` refuses and tells you to write `4GB`.
 
-Networking keys (`networkingMode`, `dnsTunneling`, `autoProxy`) are **not**
-managed here. `skrog doctor` recommends those for VPNs ([vpn.md](vpn.md)) and
-leaves them to you, because they change how every distro on the machine reaches
-the network.
+The networking keys (`networkingMode`, `dnsTunneling`, `autoProxy`) are set
+together, through one preset rather than one by one:
+`wsl.networking-mode mirrored` writes all three, and `nat` puts
+`networkingMode` back. Because they change how every distro on the machine
+reaches the network, `apply` explains that before asking, and refuses on
+Windows 10 or WSL before 2.0.9, where WSL would ignore them. `skrog doctor`
+recommends the preset for VPNs and for reaching published ports from the LAN;
+see [vpn.md](vpn.md) and [ports.md](ports.md).
 
 ## `wsl.virtiofs`: a faster `/mnt/c`, and the one key here that is not about size
 

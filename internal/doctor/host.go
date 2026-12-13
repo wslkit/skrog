@@ -665,12 +665,7 @@ func gatherWSLSizing(stateDir string) WSLSizingInfo {
 	info.MemoryPageSize, _ = f.GetIn("experimental", "memoryPageSize")
 	info.InstanceIdleTimeout, _ = f.GetIn("general", "instanceIdleTimeout")
 
-	desired := map[string]string{}
-	for skrogKey, wslKey := range config.WSLKeys {
-		if v, err := config.Get(stateDir, skrogKey); err == nil && strings.TrimSpace(v) != "" {
-			desired[wslKey] = v
-		}
-	}
+	desired, _ := config.WSLDesired(stateDir)
 	for _, c := range f.Plan(desired) {
 		info.Pending = append(info.Pending, c.Key+"="+c.New)
 	}

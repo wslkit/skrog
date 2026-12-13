@@ -2,13 +2,18 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
+	"time"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/wslkit/skrog/internal/config"
 	"github.com/wslkit/skrog/internal/provision"
+	"github.com/wslkit/skrog/internal/wsl"
 	"github.com/wslkit/skrog/internal/wslconfig"
 )
 
@@ -41,14 +46,15 @@ func wslConfigUsage(w *os.File) {
 	fmt.Fprintf(w, `usage: skrog wsl-config [show|apply] [--yes] [--json]
 
 Right-sizes the WSL2 VM the engine runs in: memory, processors, swap and
-autoMemoryReclaim, plus virtiofs for how Windows drives are mounted. Those
-live in %%USERPROFILE%%\.wslconfig, which is GLOBAL — every WSL2 distro on this
-machine shares it, Docker Desktop's included — so Skrog records what you asked
-for and writes it only when you say so:
+autoMemoryReclaim, virtiofs for how Windows drives are mounted, and the
+networking mode. Those live in %%USERPROFILE%%\.wslconfig, which is GLOBAL —
+every WSL2 distro on this machine shares it, Docker Desktop's included — so
+Skrog records what you asked for and writes it only when you say so:
 
   skrog config set wsl.memory 4GB
   skrog config set wsl.processors 2
   skrog config set wsl.virtiofs true   # faster /mnt/c; needs WSL 2.9+ (stable: 3.0)
+  skrog config set wsl.networking-mode mirrored   # for VPNs; Windows 11 22H2+
   skrog wsl-config apply            # shows the diff, asks, then writes
 
   show     the effective limits and any pending changes (default)
@@ -56,6 +62,12 @@ for and writes it only when you say so:
 
 --yes skips the prompt, for a runner where the owner has already decided;
 re-running it changes nothing.
+
+wsl.networking-mode mirrored writes networkingMode=mirrored, dnsTunneling=true
+and autoProxy=true: the distros share Windows' interfaces, VPN routes and DNS
+(see docs/vpn.md). It changes how EVERY distro reaches the network, so apply
+explains that before asking, and refuses where WSL would ignore it (Windows 10,
+WSL before 2.0.9). "nat" puts networkingMode back.
 
 Sizing takes effect when the WSL VM next starts. Skrog will not restart it:
 the only way is `+"`wsl --shutdown`"+`, which stops every distro on the machine.
@@ -67,17 +79,25 @@ Exit codes: 0 ok, %d error, %d usage.
 // desiredFromConfig maps Skrog's wsl.* settings onto .wslconfig key names,
 // skipping the ones with no recorded intention.
 func desiredFromConfig(stateDir string) (map[string]string, error) {
-	out := map[string]string{}
-	for skrogKey, wslKey := range config.WSLKeys {
-		v, err := config.Get(stateDir, skrogKey)
-		if err != nil {
-			return nil, err
-		}
-		if strings.TrimSpace(v) != "" {
-			out[wslKey] = v
-		}
+	return config.WSLDesired(stateDir)
+}
+
+// checkNetworkingPreset refuses a networking preset WSL would ignore here
+// (#540): mirrored on Windows 10 falls back to NAT with a warning, and
+// dnsTunneling/autoProxy under [wsl2] are ignored before WSL 2.0.9. Writing
+// either would report success for a change that never happens.
+func checkNetworkingPreset(desired map[string]string) error {
+	mode := desired[wslconfig.KeyNetworkingMode]
+	if mode == "" {
+		return nil
 	}
-	return out, nil
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var wslVersion string
+	if st, err := wsl.NewLocal().Status(ctx); err == nil {
+		wslVersion = st.Version
+	}
+	return wslconfig.CheckNetworking(mode, windows.RtlGetVersion().BuildNumber, wslVersion)
 }
 
 func runWSLConfigShow(args []string) int {
@@ -170,6 +190,14 @@ func runWSLConfigApply(args []string) int {
 		return exitOK
 	}
 
+	if planTouchesNetworking(plan) {
+		if err := checkNetworkingPreset(desired); err != nil {
+			fmt.Fprintf(os.Stderr, "skrog: %v\nnothing was written; `skrog config set %s nat` (or an empty value) clears the request\n",
+				err, config.KeyWSLNetworkingMode)
+			return exitError
+		}
+	}
+
 	if !*yes {
 		if *asJSON {
 			fmt.Fprintln(os.Stderr, "skrog: --json needs --yes (there is no way to ask a question in JSON)")
@@ -181,6 +209,9 @@ func runWSLConfigApply(args []string) int {
 		}
 		fmt.Println("\nSkrog would change:")
 		printWSLPlan(plan)
+		if planTouchesNetworking(plan) {
+			fmt.Print(networkingConsequences)
+		}
 		if !confirm("\napply these changes?") {
 			fmt.Println("nothing was written")
 			return exitOK
@@ -207,7 +238,7 @@ func runWSLConfigApply(args []string) int {
 	fmt.Printf("wrote %d change(s) to %s\n", len(plan), path)
 	// Reported, never performed: forcing it means `wsl --shutdown`, which stops
 	// every distro on the machine — someone else's containers included.
-	fmt.Println("  the new sizing takes effect when the WSL VM next starts.")
+	fmt.Println("  the new settings take effect when the WSL VM next starts.")
 	fmt.Println("  `skrog stop` does not do that (it stops only Skrog's distro); a reboot,")
 	fmt.Println("  or `wsl --shutdown` when you are sure nothing else is running, does.")
 	return exitOK
@@ -263,3 +294,26 @@ func confirm(prompt string) bool {
 	}
 	return false
 }
+
+// planTouchesNetworking reports whether the plan writes any networking key.
+func planTouchesNetworking(plan []wslconfig.Change) bool {
+	for _, c := range plan {
+		switch c.Key {
+		case wslconfig.KeyNetworkingMode, wslconfig.KeyDNSTunneling, wslconfig.KeyAutoProxy:
+			return true
+		}
+	}
+	return false
+}
+
+// networkingConsequences is said before asking, because these keys change
+// more than Skrog: every distro on the machine, and how they reach the network.
+const networkingConsequences = `
+This changes networking for EVERY WSL2 distro, not only Skrog's:
+  - mirrored: distros share Windows' network interfaces and its VPN routes.
+    Ports any distro listens on appear on Windows' own addresses; inbound
+    from the LAN is still subject to the Hyper-V firewall.
+  - dnsTunneling: Windows answers the distros' DNS, so split-DNS VPN names
+    resolve; /etc/resolv.conf in each distro changes accordingly.
+  - autoProxy: distros inherit Windows' HTTP proxy settings.
+`

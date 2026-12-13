@@ -57,11 +57,11 @@ func wslSizingVerdict(c Check, f Facts) Result {
 	// wsl.memory and never ran apply, so the setting they think is in
 	// force is not.
 	if len(s.Pending) > 0 {
-		r := result(c, Warn, fmt.Sprintf("%d sizing change(s) recorded but not applied to %s",
+		r := result(c, Warn, fmt.Sprintf("%d .wslconfig change(s) recorded but not applied to %s",
 			len(s.Pending), s.Path))
 		r.Detail = append(detail, "", "pending: "+strings.Join(s.Pending, ", "))
 		r.Remedy = "`skrog wsl-config apply` shows the diff and writes it (--yes on a runner).\n" +
-			"      The new sizing takes effect when the WSL VM next starts."
+			"      The new settings take effect when the WSL VM next starts."
 		return r
 	}
 

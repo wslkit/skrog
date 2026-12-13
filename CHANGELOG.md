@@ -14,6 +14,14 @@ useful than saying where the real one is.
 
 ### Added
 
+- **Mirrored WSL networking is one setting away** (#540). Run
+  `skrog config set wsl.networking-mode mirrored`, then `skrog wsl-config apply`. That
+  writes `networkingMode=mirrored`, `dnsTunneling=true` and `autoProxy=true` to
+  `~/.wslconfig`, which is the VPN fix docs/vpn.md used to tell you to type by hand.
+  - `apply` shows the diff and explains what changes for every WSL distro, then asks.
+  - It refuses on Windows 10 and on WSL before 2.0.9, where WSL would ignore the setting.
+  - `--yes` changes nothing when run again, and `nat` puts the mode back.
+  - `skrog doctor`'s VPN and published-ports advice now points to it.
 - **Audit records can go to the Windows Event Log** (#585). Run
   `skrog config set audit.eventlog on` and each record also lands in the Application log
   under the source "Skrog", so Windows Event Forwarding and SIEM agents collect it with no

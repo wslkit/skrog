@@ -116,3 +116,27 @@ func TestSetDataDirPointsAtTheRelocateCommand(t *testing.T) {
 		t.Errorf("the error should point at `skrog relocate`, got: %v", err)
 	}
 }
+
+func TestWSLDesiredExpandsTheNetworkingPreset(t *testing.T) {
+	dir := t.TempDir()
+	if err := Set(dir, KeyWSLMemory, "4GB"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Set(dir, KeyWSLNetworkingMode, "mirrored"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := WSLDesired(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 4 || got["memory"] != "4GB" || got["networkingMode"] != "mirrored" ||
+		got["dnsTunneling"] != "true" || got["autoProxy"] != "true" {
+		t.Errorf("WSLDesired = %v", got)
+	}
+	if err := Set(dir, KeyWSLNetworkingMode, "bridged"); err == nil {
+		t.Error("an unknown networking mode was accepted")
+	}
+	if !IsWSLKey(KeyWSLNetworkingMode) || Applies(KeyWSLNetworkingMode) != AppliesOnWSLApply {
+		t.Errorf("%s must say it lands in ~/.wslconfig on apply", KeyWSLNetworkingMode)
+	}
+}

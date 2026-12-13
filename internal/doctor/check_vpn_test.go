@@ -36,8 +36,8 @@ func TestCheckVPNWarnsWithGuidance(t *testing.T) {
 	if !strings.Contains(joined, "1400") {
 		t.Errorf("detail should carry the recommended MTU:\n%s", joined)
 	}
-	if !strings.Contains(got.Remedy, "networkingMode=mirrored") {
-		t.Errorf("remedy should show the .wslconfig key:\n%s", got.Remedy)
+	if !strings.Contains(got.Remedy, "skrog config set wsl.networking-mode mirrored") || !strings.Contains(got.Remedy, "skrog wsl-config apply") {
+		t.Errorf("remedy should name the preset and the apply step (#540):\n%s", got.Remedy)
 	}
 }
 

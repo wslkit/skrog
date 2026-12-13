@@ -134,6 +134,45 @@ var WSLKeys = map[string]string{
 	KeyWSLVirtiofs:          "virtiofs",
 }
 
+// KeyWSLNetworkingMode is a preset rather than one .wslconfig key (#540):
+// "mirrored" writes networkingMode=mirrored, dnsTunneling=true and
+// autoProxy=true; "nat" puts networkingMode back. Like the sizing keys it is
+// an intention until `skrog wsl-config apply`, which shows the diff, asks,
+// and refuses on a machine where WSL would ignore it.
+const KeyWSLNetworkingMode = "wsl.networking-mode"
+
+// IsWSLKey reports whether key lands in ~/.wslconfig rather than Skrog's own
+// settings.
+func IsWSLKey(key string) bool {
+	_, ok := WSLKeys[key]
+	return ok || key == KeyWSLNetworkingMode
+}
+
+// WSLDesired is what Skrog's wsl.* settings ask ~/.wslconfig to hold, keyed
+// by .wslconfig name. Unset settings are absent: not ours to touch. Both
+// `skrog wsl-config` and doctor's pending-change check read it, so the preset
+// expands the same way in each.
+func WSLDesired(stateDir string) (map[string]string, error) {
+	out := map[string]string{}
+	for skrogKey, wslKey := range WSLKeys {
+		v, err := Get(stateDir, skrogKey)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(v) != "" {
+			out[wslKey] = v
+		}
+	}
+	mode, err := Get(stateDir, KeyWSLNetworkingMode)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range wslconfig.NetworkingPreset(mode) {
+		out[k] = v
+	}
+	return out, nil
+}
+
 // KeyDiskWarnBelow is the free-space floor on the engine data volume under
 // which `skrog doctor` warns (#145) — a size such as 10GB or 8GiB. Empty means
 // the built-in 5 GiB. Runners with small disks raise it so a full volume is
@@ -389,6 +428,7 @@ var validators = map[string]func(string) (string, error){
 	KeyWSLSwap:              func(v string) (string, error) { return wslconfig.Validate(wslconfig.KeySwap, v) },
 	KeyWSLAutoMemoryReclaim: func(v string) (string, error) { return wslconfig.Validate(wslconfig.KeyAutoMemoryReclaim, v) },
 	KeyWSLVirtiofs:          func(v string) (string, error) { return wslconfig.Validate(wslconfig.KeyVirtiofs, v) },
+	KeyWSLNetworkingMode:    func(v string) (string, error) { return wslconfig.Validate(wslconfig.KeyNetworkingMode, v) },
 }
 
 // validateProxy accepts an http(s) URL, or empty to clear.
