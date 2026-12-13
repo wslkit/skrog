@@ -75,6 +75,9 @@ flags:
 		// deliberately does not know about (#507).
 		PublishedPorts: publishedPorts(
 			engineDialer(installedDistro(opts), "", opts.StateDir, slog.New(slog.DiscardHandler)), nil),
+		// The engine's network subnets, for the overlap check (#540).
+		DockerNetworks: dockerNetworks(
+			engineDialer(installedDistro(opts), "", opts.StateDir, slog.New(slog.DiscardHandler)), nil),
 		// Same reason: the cache probe drives the docker CLI (#576).
 		RegistryCache: func(ctx context.Context) *regcache.Status {
 			m, ok := engineManager(opts)

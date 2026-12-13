@@ -14,6 +14,14 @@ useful than saying where the real one is.
 
 ### Added
 
+- **`skrog doctor` finds docker networks on your VPN's addresses** (#540). dockerd's
+  default subnets (172.17.0.0/16 for the bridge, 172.18 and up for compose) are private
+  ranges that corporate VPNs, LANs and WSL's own network also use. When they overlap,
+  containers can't reach those hosts, and nothing says why. The new `subnets` check
+  compares each docker network with Windows' routes, names every overlap, and suggests
+  ranges that are free on this machine. Two new engine settings make the fix:
+  `engine.default-address-pools` (for example `10.201.0.0/16:24`) and `engine.bip`
+  (for example `10.202.0.1/24`). Both are validated, and both apply on `skrog restart`.
 - **Mirrored WSL networking is one setting away** (#540). Run
   `skrog config set wsl.networking-mode mirrored`, then `skrog wsl-config apply`. That
   writes `networkingMode=mirrored`, `dnsTunneling=true` and `autoProxy=true` to
