@@ -31,6 +31,12 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`skrog start` works after a power cut** (found in a code review). The supervisor's
+  lock file is deleted when the supervisor exits, but a power cut skips that, and every
+  command that checks for a running supervisor read the leftover file as one. `skrog
+  start` then started none and failed with "engine did not come up", and `skrog restart
+  --supervisor` and `skrog upgrade --apply` misbehaved the same way until the file was
+  deleted by hand. A leftover file that nobody holds now reads as not running.
 - **The audit log and the Event Log no longer go quiet without saying so** (found in a
   code review). A record that couldn't be written, because of a full disk or a stopped
   Event Log service, was dropped with nothing logged; the supervisor log now says when

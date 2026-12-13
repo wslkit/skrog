@@ -3,6 +3,7 @@
 package supervise
 
 import (
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -96,4 +97,25 @@ func TestHeldProbeNeverEvictsAnAcquirer(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// A power cut skips DELETE_ON_CLOSE and leaves supervisor.lock behind with no
+// holder. Held read any existing file as held, so `skrog start` spawned no
+// supervisor and failed with "engine did not come up".
+func TestALeftoverLockFileIsNotHeld(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(lockPath(dir), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if Held(dir) {
+		t.Fatal("Held true for a leftover lock file nobody holds")
+	}
+	l, err := Acquire(dir)
+	if err != nil {
+		t.Fatalf("Acquire over a leftover file: %v", err)
+	}
+	if !Held(dir) {
+		t.Error("Held false once the leftover was reclaimed and is held")
+	}
+	l.Close()
 }
