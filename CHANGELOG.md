@@ -37,6 +37,12 @@ useful than saying where the real one is.
   start` then started none and failed with "engine did not come up", and `skrog restart
   --supervisor` and `skrog upgrade --apply` misbehaved the same way until the file was
   deleted by hand. A leftover file that nobody holds now reads as not running.
+- **A hung WSL can no longer freeze the supervisor while it stops the engine** (found in
+  a code review). An idle stop, a `skrog stop` and the check for running containers ran
+  `wsl.exe` with no time limit while holding the supervisor's lock, so a wedged WSL
+  service blocked it, and with it every docker command waiting to wake the engine. The
+  stop now gives up after 2 minutes and the container check after 30 seconds. Starting
+  the engine isn't covered yet: its context also owns the process dockerd runs under.
 - **The audit log and the Event Log no longer go quiet without saying so** (found in a
   code review). A record that couldn't be written, because of a full disk or a stopped
   Event Log service, was dropped with nothing logged; the supervisor log now says when

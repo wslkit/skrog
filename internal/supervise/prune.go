@@ -145,7 +145,7 @@ func (s *Supervisor) maybePrune(ctx context.Context) {
 	if s.Busy == nil {
 		return
 	}
-	busy, err := s.Busy(ctx)
+	busy, err := s.busy(ctx)
 	if err != nil || busy {
 		return
 	}

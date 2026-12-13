@@ -384,3 +384,36 @@ func TestServingIsFalseOnceStopIsAsked(t *testing.T) {
 		t.Error("Serving() is true after `skrog stop` recorded the desired state")
 	}
 }
+
+// The idle path calls the container probe and Engine.Stop while holding the
+// supervisor's lock, and both run wsl.exe, which has no deadline of its own.
+// Each must get one, or a wedged wslservice blocks the tick and every Demand.
+func TestIdleStopCallsHaveDeadlines(t *testing.T) {
+	s, e, _, _ := idleSup(t)
+	var busyDeadline time.Time
+	s.Busy = func(ctx context.Context) (bool, error) {
+		busyDeadline, _ = ctx.Deadline()
+		return false, nil
+	}
+	began := time.Now()
+	runTicks(s, 3, 60*time.Millisecond)
+
+	if _, stops := e.counts(); stops != 1 {
+		t.Fatalf("engine stopped %d times, want 1 idle stop", stops)
+	}
+	within := func(name string, d time.Time, want time.Duration) {
+		t.Helper()
+		if d.IsZero() {
+			t.Errorf("%s ran with no deadline", name)
+			return
+		}
+		if got := d.Sub(began); got < want-5*time.Second || got > want+5*time.Second {
+			t.Errorf("%s deadline %v after the start, want about %v", name, got.Round(time.Second), want)
+		}
+	}
+	within("the container probe", busyDeadline, 30*time.Second)
+	e.mu.Lock()
+	stopDeadline := e.stopDeadline
+	e.mu.Unlock()
+	within("Engine.Stop", stopDeadline, 2*time.Minute)
+}

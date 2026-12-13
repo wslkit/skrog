@@ -552,7 +552,7 @@ func (s *Supervisor) reconcileLocked(ctx context.Context, up bool, probeErr erro
 		s.sawUp = false // the stop that follows is asked for, not from outside
 		s.log().Info("desired state is stopped; stopping the engine")
 		s.fireHook(HookPreStop)
-		if err := s.Engine.Stop(ctx); err != nil {
+		if err := s.stopEngine(ctx); err != nil {
 			s.log().Error("engine stop failed", "error", err)
 		}
 		s.idleStopped = false
@@ -722,7 +722,7 @@ func (s *Supervisor) maybeIdleStop(ctx context.Context) {
 		s.veto("no container probe wired")
 		return
 	}
-	busy, err := s.Busy(ctx)
+	busy, err := s.busy(ctx)
 	if err != nil {
 		s.veto("container probe failed", "error", err)
 		return
@@ -739,7 +739,7 @@ func (s *Supervisor) maybeIdleStop(ctx context.Context) {
 		s.log().Error("could not record the idle state; leaving the engine running", "error", err)
 		return
 	}
-	if err := s.Engine.Stop(ctx); err != nil {
+	if err := s.stopEngine(ctx); err != nil {
 		s.log().Error("idle stop failed", "error", err)
 		WriteEngineState(s.Config.StateDir, EngineActive)
 		return
@@ -858,4 +858,34 @@ func (s *Supervisor) Serving() bool {
 		return false
 	}
 	return ReadDesired(s.Config.StateDir) != DesiredStopped
+}
+
+// stopTimeout and busyTimeout bound the engine calls the supervisor makes
+// while holding s.mu.
+//
+// Both run wsl.exe, which has no deadline of its own. Under the lock, a
+// wedged wslservice used to block the tick forever, and with it every pipe
+// connection waiting in Demand. A stop is a `wsl --terminate` plus the
+// emulation cleanup, normally a second or two; the container probe is one
+// round trip.
+//
+// Engine.Start is not bounded here on purpose: its context also owns the
+// wsl.exe process dockerd runs under, so a deadline on it would kill the
+// engine it had just started. Its wait for dockerd is bounded by
+// provision.Options.StartTimeout.
+const (
+	stopTimeout = 2 * time.Minute
+	busyTimeout = 30 * time.Second
+)
+
+func (s *Supervisor) stopEngine(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, stopTimeout)
+	defer cancel()
+	return s.Engine.Stop(ctx)
+}
+
+func (s *Supervisor) busy(ctx context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, busyTimeout)
+	defer cancel()
+	return s.Busy(ctx)
 }
