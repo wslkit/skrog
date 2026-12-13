@@ -21,6 +21,23 @@ useful than saying where the real one is.
   `allow-registries` is set, whatever the host, because it isn't a registry pull. The
   refusal leaves out the URL's user name, password and query string. `docker import
   file.tar` is unaffected, like `docker load`.
+- **Event Log audit records now carry the writer's SID, and docs/audit.md says who can
+  read and write them** (found in a code review). Any process can write under the Skrog
+  source without elevation, including the 500s IDs a "policy denied" alert fires on, and
+  records had no user, so a forged one looked the same as a real one. Each record now has
+  the SID of the account Skrog runs as, so a SIEM rule can filter on it. The docs also
+  say that every local user can read the Application log, unlike `audit.log` in your own
+  state folder.
+
+### Fixed
+
+- **The audit log and the Event Log no longer go quiet without saying so** (found in a
+  code review). A record that couldn't be written, because of a full disk or a stopped
+  Event Log service, was dropped with nothing logged; the supervisor log now says when
+  records stop arriving and when they arrive again. A destination that couldn't be
+  opened stayed off until you turned the setting off and on; it's now retried after 30
+  seconds, doubling up to every 10 minutes, so a failure at logon no longer turns
+  auditing off for the session.
 
 ## [0.16.2] — 2026-12-13
 

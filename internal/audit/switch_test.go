@@ -200,3 +200,117 @@ func TestSwitchIsSafeUnderConcurrentCalls(t *testing.T) {
 	wg.Wait()
 	s.Close()
 }
+
+// An open that failed is tried again after a wait that doubles, instead of
+// staying off until the setting is cycled: one failure at logon used to leave
+// the sink off for the whole session. Only the first failure is reported.
+func TestSwitchRetriesTheOpenWithBackoff(t *testing.T) {
+	clock := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	fail := true
+	attempts := 0
+	buf := &nopCloser{}
+	var changes []string
+	s := &Switch{
+		Enabled: func() bool { return true },
+		Open: func() (io.WriteCloser, error) {
+			attempts++
+			if fail {
+				return nil, errOpen
+			}
+			return buf, nil
+		},
+		OnChange: func(enabled bool, err error) {
+			switch {
+			case err != nil:
+				changes = append(changes, "error")
+			case enabled:
+				changes = append(changes, "on")
+			default:
+				changes = append(changes, "off")
+			}
+		},
+		now: func() time.Time { return clock },
+	}
+	step := func(d time.Duration, wantAttempts int) {
+		t.Helper()
+		clock = clock.Add(d)
+		observe(s)
+		if attempts != wantAttempts {
+			t.Fatalf("after %v: %d attempts, want %d", d, attempts, wantAttempts)
+		}
+	}
+	step(0, 1)
+	step(29*time.Second, 1) // still inside the first 30s
+	step(2*time.Second, 2)  // 31s: retried, failed again; the wait is now 60s
+	step(59*time.Second, 2) // inside 60s
+	step(2*time.Second, 3)  // retried; the wait is now 120s
+	fail = false
+	step(121*time.Second, 4) // works
+	step(0, 4)               // open now: no more attempts
+
+	if buf.Len() == 0 {
+		t.Error("nothing recorded after the open finally worked")
+	}
+	if len(changes) != 2 || changes[0] != "error" || changes[1] != "on" {
+		t.Errorf("OnChange = %v, want [error on]: one report for the failure, one for the recovery", changes)
+	}
+}
+
+// The wait stops growing at openRetryMax.
+func TestSwitchOpenRetryIsCapped(t *testing.T) {
+	clock := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	s := &Switch{
+		Enabled: func() bool { return true },
+		Open:    func() (io.WriteCloser, error) { return nil, errOpen },
+		now:     func() time.Time { return clock },
+	}
+	for i := 0; i < 20; i++ {
+		observe(s)
+		clock = clock.Add(openRetryMax + time.Second)
+	}
+	if s.retry != openRetryMax {
+		t.Errorf("retry = %v, want the cap %v", s.retry, openRetryMax)
+	}
+}
+
+// failingWriter fails while fail is set.
+type failingWriter struct {
+	nopCloser
+	fail bool
+}
+
+func (f *failingWriter) Write(p []byte) (int, error) {
+	if f.fail {
+		return 0, errors.New("the Event Log service is not running")
+	}
+	return f.nopCloser.Write(p)
+}
+
+// A record that can't be written used to vanish with nothing said. The
+// first failure of a run is reported, and so is the recovery, once each.
+func TestSwitchReportsWriteFailuresOnce(t *testing.T) {
+	w := &failingWriter{}
+	var got []string
+	s := &Switch{
+		Enabled: func() bool { return true },
+		Open:    func() (io.WriteCloser, error) { return w, nil },
+		OnWriteError: func(err error) {
+			if err != nil {
+				got = append(got, "failing")
+			} else {
+				got = append(got, "ok")
+			}
+		},
+	}
+	observe(s)
+	w.fail = true
+	observe(s)
+	observe(s)
+	observe(s)
+	w.fail = false
+	observe(s)
+	observe(s)
+	if len(got) != 2 || got[0] != "failing" || got[1] != "ok" {
+		t.Errorf("OnWriteError = %v, want [failing ok]", got)
+	}
+}
