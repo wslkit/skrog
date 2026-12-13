@@ -64,8 +64,11 @@ skrog wsl-config apply
 wsl --shutdown          # required, and it stops every distro on the machine
 ```
 
-`skrog doctor` warns when the engine is still on 9p, with those three commands
-as its remedy. It reads `/proc/mounts` in the running engine rather than this
+`skrog doctor` reports which transport the engine is on. On 9p it says `ok`
+and lists those three commands as an option, not a fix, because of the
+ownership problem below
+([#641](https://github.com/wslkit/skrog/issues/641)); it warned on 9p before
+that was measured. It reads `/proc/mounts` in the running engine rather than this
 file, because the two disagree exactly when it matters: WSL below 2.9 ignores
 the key silently, and setting it without the shutdown changes nothing. Both
 look like success in `~/.wslconfig`.

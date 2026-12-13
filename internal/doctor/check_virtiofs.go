@@ -1,26 +1,19 @@
 package doctor
 
-// checkVirtiofs reports how the engine distro mounts Windows drives, and says
-// so when it is still on 9p.
+// checkVirtiofs reports how the engine distro mounts Windows drives.
 //
-// This one DOES warn, unlike the multi-arch check next door, and the
-// difference is worth stating because the reasoning there was "a standing
-// warning about a capability they do not use is the noise that teaches people
-// to stop reading doctor output".
+// It used to warn on 9p, on the reasoning that every `docker run -v
+// ${PWD}:/app` goes through this mount and the warning could be retired for
+// good by switching. Measured on docs/vm-sizing.md's hardware, virtiofs reads
+// 4.0x faster, lists 3.1x faster and deletes 1.7x faster; writes are a wash.
 //
-// Two things make this the other case:
-//
-//   - It is not a capability people opt into using. Every `docker run -v
-//     ${PWD}:/app` goes through this mount. It is the common path, not a
-//     corner of the product.
-//   - The warning is permanently silenceable by taking a beneficial action.
-//     Set the key once and this goes quiet forever. A warning you can retire
-//     is not the kind that trains people to skim.
-//
-// Measured, on this project's own hardware and written up in
-// docs/vm-sizing.md: reads 4.0x, `ls -l` of 1000 files 3.1x, deletes 1.7x.
-// Writes are a wash. That is the shape of `npm install`, a gradle build, or a
-// large `docker build` context.
+// Then #641 measured ownership through Skrog's engine. On virtiofs a
+// container running as a non-root user creates files in a bind mount that
+// belong to root, mode 644, so it cannot write them. That is most dev
+// containers. Until WSL fixes it (microsoft/WSL#41991), 9p is OK, and the
+// check names virtiofs as an option for root-only workloads instead of
+// recommending it. The e2e stage VirtiofsOwnershipRecorded fails once a WSL
+// release fixes ownership; that is the time to reconsider warning.
 //
 // The verdict comes from /proc/mounts, not from ~/.wslconfig, because the two
 // disagree exactly when someone would ask. See provision.MountTransport.
@@ -49,28 +42,27 @@ func checkVirtiofs() Check {
 			return r
 		}
 
-		r := result(c, Warn, "Windows drives are mounted over 9p; virtiofs is measurably faster")
+		// OK, not a warning (#641). virtiofs is faster, but on it a non-root
+		// container cannot write files it creates in a bind mount, which is
+		// most dev containers. Until WSL fixes that, 9p is the right default
+		// and recommending the switch would be wrong advice for many people.
+		r := result(c, OK, "Windows drives are mounted over 9p, which keeps file ownership right")
 		r.Detail = []string{
-			"  Every bind mount of a Windows folder goes through this -- `docker run`",
-			"  with -v ${PWD}, a build context, a dev container's workspace.",
-			"",
-			"  Measured on WSL 2.9.11 (docs/vm-sizing.md):",
+			"  virtiofs reads faster (measured on WSL 2.9.11, docs/vm-sizing.md):",
 			"    read 256 MB        205 MB/s -> 811 MB/s   4.0x",
 			"    ls -l 1000 files       0.68 s -> 0.22 s   3.1x",
 			"    delete 1000 files      1.52 s -> 0.92 s   1.7x",
 			"    writes                              a wash",
-			"",
-			"  Symlinks and inotify keep working; that was checked, not assumed.",
 			virtiofsOwnershipNote[0],
 			virtiofsOwnershipNote[1],
 			virtiofsOwnershipNote[2],
+			"  If every container you bind-mount into runs as root, you can switch",
+			"  (machine-wide: ~/.wslconfig is shared by every WSL2 distro, and the",
+			"  shutdown stops everything, Docker Desktop included):",
+			"    skrog config set wsl.virtiofs true",
+			"    skrog wsl-config apply",
+			"    wsl --shutdown",
 		}
-		r.Remedy = "needs WSL 2.9 or newer (stable from WSL 3.0), and it is a machine-wide change:\n" +
-			"        skrog config set wsl.virtiofs true\n" +
-			"        skrog wsl-config apply\n" +
-			"        wsl --shutdown\n" +
-			"      ~/.wslconfig is shared by every WSL2 distro, so `apply` shows the diff\n" +
-			"      first and the shutdown stops everything, Docker Desktop included."
 		return r
 	}
 	return c

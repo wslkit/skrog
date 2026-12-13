@@ -67,6 +67,9 @@ useful than saying where the real one is.
   message, the install hint and docs/vm-sizing.md now say so; they used to say only that
   chmod works, which is true as root. A new acceptance stage measures both transports on
   every run and fails once a WSL release fixes it.
+- **`skrog doctor` no longer warns that Windows drives are mounted over 9p** (#641). It
+  used to recommend virtiofs. Given the ownership problem above, 9p is now `ok`, and the
+  switch is described as an option for workloads whose containers all run as root.
 - **`network.publish-scope lan` no longer listens for ports published on loopback**
   (#540). With `-p 127.0.0.1:5432:5432`, the relay opened `0.0.0.0:5432` on Windows,
   a listener on every interface for a port you kept local. The forward behind it failed,
