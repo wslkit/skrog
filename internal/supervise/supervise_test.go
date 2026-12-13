@@ -35,6 +35,8 @@ type fakeEngine struct {
 	reapplyBlock   chan struct{}
 	reapplyIn      bool
 	reapplyDeadDur time.Duration
+	// stopDeadline is the deadline the last Stop was given, if any.
+	stopDeadline time.Time
 }
 
 func (f *fakeEngine) Running(context.Context) (bool, error) {
@@ -105,9 +107,10 @@ func (f *fakeEngine) Start(context.Context) error {
 	return nil
 }
 
-func (f *fakeEngine) Stop(context.Context) error {
+func (f *fakeEngine) Stop(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.stopDeadline, _ = ctx.Deadline()
 	f.stops++
 	f.running = false
 	return nil
