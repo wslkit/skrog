@@ -247,7 +247,7 @@ const sharedWSLDir = "/mnt/wsl"
 // procPaths reach every process's view of the filesystem: /proc/<pid>/root
 // is the engine distro's root, with the engine socket under it, and runc
 // follows that link when it mounts. /dev/fd and /dev/std* are links into
-// /proc/self.
+// /proc/self (#647).
 var procPaths = []string{"/proc", "/dev/fd", "/dev/stdin", "/dev/stdout", "/dev/stderr"}
 
 // reachesEngineSocket reports whether a guest path is an engine socket or a

@@ -25,7 +25,7 @@ useful than saying where the real one is.
 
 ### Security
 
-- **`deny-engine-socket` now refuses mounts under `/proc`** (found in review). A
+- **`deny-engine-socket` now refuses mounts under `/proc`** (#647). A
   container started with `-v /proc/1/root:/host` got the engine distro's whole
   filesystem, `docker.sock` included, and could use it to start a privileged container
   the policy gate never sees. Paths under `/proc`, and the `/dev/fd` and `/dev/std*`
