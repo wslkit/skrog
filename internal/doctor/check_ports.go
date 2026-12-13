@@ -37,8 +37,19 @@ func checkPublishedPorts() Check {
 		if len(f.PublishedPorts) == 0 {
 			return result(c, Skip, "no container is publishing a port")
 		}
+		// A port published on loopback is local by request: not a finding,
+		// and never relayed.
+		var ports []PublishedPort
+		for _, p := range f.PublishedPorts {
+			if !LoopbackOnly(p) {
+				ports = append(ports, p)
+			}
+		}
+		if len(ports) == 0 {
+			return result(c, Skip, "every published port is bound to loopback, so it stays on this machine by request")
+		}
 
-		list := describePorts(f.PublishedPorts)
+		list := describePorts(ports)
 
 		// Mirrored networking gives the distro the host's own interfaces, so a
 		// published port lands on them without any of this.

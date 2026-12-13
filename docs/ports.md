@@ -137,8 +137,15 @@ binds but nothing outside can reach it, that is where to look first.
 stays loopback-only. Publishing one and finding it silently drops every packet
 would be worse than not relaying it, so it is not relayed.
 
-**Ports below 1024** need elevation to bind on Windows and the supervisor runs
-as you, so those are skipped with a line in `supervisor.log`.
+**Ports published on loopback are never relayed.** `-p 127.0.0.1:5432:5432`
+says "this machine only", and the relay does not open a listener on every
+interface for it. `skrog doctor` does not warn about such a port either.
+
+**A port something on Windows already holds** cannot be relayed: IIS or
+HTTP.sys on 80 and 443, SMB on 445, or another program on yours. The
+supervisor logs `could not publish a container port beyond loopback` with the
+port and the error in `supervisor.log`, and relays the others. Low ports need
+no elevation: Windows lets a normal user bind them, and the relay does.
 
 ### The other route: mirrored networking
 

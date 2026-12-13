@@ -188,3 +188,18 @@ func TestContainerEventsRefusedSubscriptionIsNotAChange(t *testing.T) {
 		t.Error("a refused subscription was reported as a change")
 	}
 }
+
+// The relay never listens for a port the user published on loopback: under
+// publish-scope lan it would open 0.0.0.0 on Windows for a port kept local.
+func TestRelayPortsSkipsLoopbackPublishes(t *testing.T) {
+	got := relayPorts([]doctor.PublishedPort{
+		{Container: "db", HostIP: "127.0.0.1", HostPort: 5432, Proto: "tcp"},
+		{Container: "db6", HostIP: "::1", HostPort: 5433, Proto: "tcp"},
+		{Container: "dns", HostIP: "0.0.0.0", HostPort: 53, Proto: "udp"},
+		{Container: "web", HostIP: "0.0.0.0", HostPort: 80, Proto: "tcp"},
+		{Container: "web6", HostIP: "::", HostPort: 8443, Proto: "tcp"},
+	})
+	if len(got) != 2 || got[0].Number != 80 || got[1].Number != 8443 {
+		t.Errorf("relayPorts = %+v, want 80 and 8443 only", got)
+	}
+}

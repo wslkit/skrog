@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -739,4 +740,12 @@ func tcpPublishers(ports []PublishedPort) []string {
 		ids = append(ids, p.ContainerID)
 	}
 	return ids
+}
+
+// LoopbackOnly reports whether a port was published on a loopback address
+// (`-p 127.0.0.1:5432:5432`): kept on this machine on purpose, so it is
+// neither relayed to the LAN nor a finding when it is not reachable there.
+func LoopbackOnly(p PublishedPort) bool {
+	ip := net.ParseIP(p.HostIP)
+	return ip != nil && ip.IsLoopback()
 }
