@@ -28,6 +28,13 @@ useful than saying where the real one is.
   the SID of the account Skrog runs as, so a SIEM rule can filter on it. The docs also
   say that every local user can read the Application log, unlike `audit.log` in your own
   state folder.
+- **Release builds no longer read `SKROG_UPGRADE_TEST_SOURCE`** (found in a code review).
+  The variable points `skrog upgrade` at a local stand-in for GitHub, for the acceptance
+  suite. It accepted only loopback addresses, but left set on a machine with released
+  binaries (a CI profile, say), any local account that bound that port first could serve
+  both the checksum list and the zip. Only builds made with the `upgradetestsource` tag
+  honour it now; a release build refuses to upgrade while it's set, rather than quietly
+  ignoring it.
 
 ### Fixed
 

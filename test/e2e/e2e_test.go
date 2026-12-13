@@ -2576,7 +2576,7 @@ func stageUpgradeApply(t *testing.T, s *state) {
 	build := func(version, dir string) {
 		t.Helper()
 		for _, pkg := range []string{"skrog", "skrogw"} {
-			cmd := exec.Command("go", "build", "-ldflags", "-X main.buildVersion="+version,
+			cmd := exec.Command("go", "build", "-tags", "upgradetestsource", "-ldflags", "-X main.buildVersion="+version,
 				"-o", filepath.Join(dir, pkg+".exe"), "./cmd/"+pkg)
 			cmd.Dir = repoRoot
 			if out, err := cmd.CombinedOutput(); err != nil {
