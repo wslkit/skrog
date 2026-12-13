@@ -162,7 +162,7 @@ skrog stop     --state-dir "$env:LOCALAPPDATA\Skrog\engines\proj-a"
 skrog snapshot --state-dir "$env:LOCALAPPDATA\Skrog\engines\proj-a" save before-upgrade
 ```
 
-`--state-dir` always wins when you give it. Flags go before the verb for `skrog target`.
+`--state-dir` always wins when you give it. Flags work before or after the verb for `skrog target` ([#596](https://github.com/wslkit/skrog/issues/596)).
 
 ## Starting at logon
 
