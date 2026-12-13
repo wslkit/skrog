@@ -22,10 +22,10 @@ import (
 // "already running", and testing ownership instead made a second Acquire on
 // the same OS thread recursively succeed. File sharing has neither problem:
 // exclusion is per-handle (share-none rejects any second open with access,
-// regardless of thread or process), probes open with zero access, which the
-// kernel exempts from sharing checks entirely (they can neither block a real
-// Acquire nor keep the claim alive), and process death closes the handle,
-// which deletes the file.
+// regardless of thread or process), a probe tells a held file from a leftover
+// one by whether a shared open is refused (see Held), and process death closes
+// the handle, which deletes the file. A power cut skips that delete; Acquire
+// reclaims the leftover and Held reads it as not held.
 type Lock struct {
 	handle windows.Handle
 }
@@ -68,6 +68,10 @@ func Acquire(stateDir string) (*Lock, error) {
 	// released", not "held" — retry through it. A genuine ACL denial also
 	// lands here and surfaces after the deadline with the real error.
 	deadline := time.Now().Add(2 * time.Second)
+	// A sharing violation normally means another supervisor holds the lock,
+	// but a Held probe opens with read access and causes one for as long as
+	// its handle is open. Retrying for a moment tells the two apart.
+	sharingDeadline := time.Now().Add(250 * time.Millisecond)
 	for {
 		h, err := windows.CreateFile(name,
 			windows.GENERIC_READ|windows.GENERIC_WRITE,
@@ -80,7 +84,10 @@ func Acquire(stateDir string) (*Lock, error) {
 		case nil:
 			return &Lock{handle: h}, nil
 		case windows.ERROR_SHARING_VIOLATION:
-			return nil, &ErrAlreadyRunning{StateDir: stateDir}
+			if time.Now().After(sharingDeadline) {
+				return nil, &ErrAlreadyRunning{StateDir: stateDir}
+			}
+			time.Sleep(time.Millisecond)
 		case windows.ERROR_ACCESS_DENIED, windows.ERROR_DELETE_PENDING:
 			if time.Now().After(deadline) {
 				return nil, fmt.Errorf("acquiring supervisor lock: %w", err)
@@ -96,29 +103,45 @@ func Acquire(stateDir string) (*Lock, error) {
 // `skrog status` and by `skrog start` to decide whether to spawn a
 // supervisor.
 //
-// The probe opens with zero access, which bypasses sharing checks: it can
-// never block a real Acquire, never keeps the claim alive, and a held lock
-// still answers it. Advisory by design — Acquire is the arbiter, and a
-// supervisor spawned against a stale answer simply exits through Acquire's
-// already-running path.
+// The probe opens the file for reading, sharing everything. A holder opened it
+// sharing nothing, so a held lock answers ERROR_SHARING_VIOLATION. An open that
+// succeeds found a file nobody holds: one left behind by a power cut, which
+// skips DELETE_ON_CLOSE. Acquire reclaims that file, so it reads as not held.
+//
+// The probe used to open with zero access, which the kernel exempts from
+// sharing checks. That could never disturb an Acquire, but it also succeeded
+// on any leftover file, so after a power cut `skrog start` saw a supervisor
+// that wasn't there, spawned none, and failed with "engine did not come up".
+//
+// Opening with access means a probe can, for the microseconds its handle is
+// open, make a concurrent Acquire see a sharing violation. Acquire retries
+// that briefly before deciding another supervisor is running.
+//
+// Advisory by design: Acquire is the arbiter, and a supervisor spawned
+// against a stale answer simply exits through Acquire's already-running path.
 func Held(stateDir string) bool {
 	name, err := windows.UTF16PtrFromString(lockPath(stateDir))
 	if err != nil {
 		return true // unqueryable reads as held: never spawn a duplicate
 	}
 	h, err := windows.CreateFile(name,
-		0, // query only: exempt from sharing, so this cannot interfere
+		windows.GENERIC_READ, // subject to sharing: a holder shares nothing
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
 		nil,
 		windows.OPEN_EXISTING,
 		windows.FILE_ATTRIBUTE_NORMAL,
 		0)
-	if err != nil {
+	switch err {
+	case nil:
+		// A leftover file with no holder.
+		windows.CloseHandle(h)
+		return false
+	case windows.ERROR_SHARING_VIOLATION:
+		return true
+	default:
 		// Not found (or a pending delete) means nobody holds it.
 		return false
 	}
-	windows.CloseHandle(h)
-	return true
 }
 
 // Close releases the claim; DELETE_ON_CLOSE removes the file with the handle.
