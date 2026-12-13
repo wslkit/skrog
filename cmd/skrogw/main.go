@@ -119,11 +119,7 @@ func watch(skrog string, args []string, stateDir string) int {
 		logf("%s in %s", d.Reason, d.Delay)
 		time.Sleep(d.Delay)
 		restarts = append(restarts, time.Now())
-		if uptime < policy.MinUptime {
-			consecutive++
-		} else {
-			consecutive = 0
-		}
+		consecutive = policy.Consecutive(consecutive, uptime)
 	}
 }
 

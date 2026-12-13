@@ -107,3 +107,43 @@ func TestACrashThatRecursQuicklyStillCountsAsACrash(t *testing.T) {
 		t.Errorf("a crash 9.5s in was not retried: %s", d.Reason)
 	}
 }
+
+// A supervisor that dies a few seconds after every start must back off, not
+// retry every second until the hourly budget is gone. Simulated the way
+// skrogw's loop drives the policy.
+func TestBackoffGrowsForRepeatedShortCrashes(t *testing.T) {
+	p := watchdog.Default
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	var restarts []time.Time
+	consecutive := 0
+	var delays []time.Duration
+	for i := 0; i < 8; i++ {
+		uptime := 3 * time.Second
+		now = now.Add(uptime)
+		d := p.Decide(1, uptime, restarts, consecutive, now)
+		if !d.Restart {
+			t.Fatalf("restart %d refused: %s", i, d.Reason)
+		}
+		delays = append(delays, d.Delay)
+		now = now.Add(d.Delay)
+		restarts = append(restarts, now)
+		consecutive = p.Consecutive(consecutive, uptime)
+	}
+	want := []time.Duration{1, 2, 4, 8, 16, 30, 30, 30}
+	for i, w := range want {
+		if delays[i] != w*time.Second {
+			t.Fatalf("delays = %v, want %v seconds", delays, want)
+		}
+	}
+}
+
+// A run that lasted long enough starts the backoff over.
+func TestALongRunResetsTheBackoff(t *testing.T) {
+	p := watchdog.Default
+	if got := p.Consecutive(4, 3*time.Second); got != 5 {
+		t.Errorf("after a 3s run: %d, want 5", got)
+	}
+	if got := p.Consecutive(4, 2*time.Minute); got != 0 {
+		t.Errorf("after a 2m run: %d, want 0", got)
+	}
+}

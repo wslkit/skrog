@@ -36,6 +36,10 @@ func code(c int) string {
 
 // Policy is the restart policy. The zero value is not useful; use Default.
 type Policy struct {
+	// StableUptime is how long a restarted child must run before its next
+	// crash starts the backoff over. A shorter run counts as another crash in
+	// a row and doubles the delay (Consecutive).
+	StableUptime time.Duration
 	// MinUptime is how long the child must have run for its exit to count as a
 	// crash rather than a failure to start.
 	MinUptime time.Duration
@@ -60,11 +64,12 @@ type Policy struct {
 // a real crash "a failure to start" and give up while the engine is reachable
 // again.
 var Default = Policy{
-	MinUptime:   2 * time.Second,
-	FirstDelay:  time.Second,
-	MaxDelay:    30 * time.Second,
-	MaxRestarts: 10,
-	Window:      time.Hour,
+	MinUptime:    2 * time.Second,
+	StableUptime: time.Minute,
+	FirstDelay:   time.Second,
+	MaxDelay:     30 * time.Second,
+	MaxRestarts:  10,
+	Window:       time.Hour,
 }
 
 // Decision is what to do about an exited child.
@@ -130,4 +135,19 @@ func countWithin(times []time.Time, now time.Time, window time.Duration) int {
 		}
 	}
 	return n
+}
+
+// Consecutive is the crash count to pass to the next Decide, after a child
+// that had been restarted consecutive times ran for uptime and exited.
+//
+// It used to be counted against MinUptime, which is the threshold below which
+// Decide never restarts at all, so it stayed at 0 and every restart waited
+// FirstDelay: a supervisor dying a few seconds after each start used up the
+// whole hourly budget in under a minute. A run has to last StableUptime to
+// reset the count.
+func (p Policy) Consecutive(consecutive int, uptime time.Duration) int {
+	if uptime < p.StableUptime {
+		return consecutive + 1
+	}
+	return 0
 }
