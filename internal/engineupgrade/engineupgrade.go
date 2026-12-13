@@ -163,6 +163,11 @@ type Runner struct {
 	// Restore is called with the previous engine when a rollback is needed;
 	// nil means an upgrade cannot self-heal and reports the failure as-is.
 	Restore func(ctx context.Context, previous string) error
+	// Verify, when set, checks the fetched rootfs's signature before anything
+	// is extracted from it: install.verify-signature applies to an upgrade
+	// exactly as it does to an install. nil means the SHA-256 pin alone,
+	// which FetchRootfs always enforces.
+	Verify func(ctx context.Context, url, tarball string) error
 }
 
 // ErrSameVersion reports an upgrade to the version already installed.
@@ -217,6 +222,12 @@ func (r *Runner) Run(ctx context.Context, opts Options) (Report, error) {
 		return rep, err
 	}
 	rep.Steps = append(rep.Steps, "fetched and verified the rootfs")
+	if r.Verify != nil {
+		if err := r.Verify(ctx, opts.Target.URL, tarball); err != nil {
+			return rep, err
+		}
+		rep.Steps = append(rep.Steps, "verified the rootfs signature")
+	}
 
 	// 2. Extract only the engine binaries, to a staging dir on the host --
 	// removed on the way out. It is ~250 MB of binaries that are redundant the

@@ -69,6 +69,11 @@ func runInstallFromConfig(configPath string, opts provision.Options, engineVersi
 		opts.RootfsURL = rootfs.URL
 		opts.RootfsSHA256 = rootfs.SHA256
 		opts.EngineVersion = engine.Version
+		// The same opt-in as a plain install: a declared install is no
+		// reason to skip the signature check a fleet turned on.
+		if c, err := config.Load(opts.StateDir); err == nil && c.VerifySignature {
+			opts.VerifySignature = true
+		}
 		if _, err := p.Install(ctx, opts); err != nil {
 			var pfe *provision.PreflightError
 			if errors.As(err, &pfe) {
