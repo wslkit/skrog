@@ -65,6 +65,76 @@ Recorded actions: `image-pull`, `image-push`, `image-build`, `container-create`,
 `network-create`. Everything else (the `/_ping` and `/containers/json` polls
 docker makes constantly) is dropped, so the log stays meaningful.
 
+## Windows Event Log
+
+The same records can go to the Windows Event Log, so Windows Event Forwarding,
+Defender for Endpoint, Sentinel and any SIEM agent that reads the Event Log
+collect them with no log shipper ([#585](https://github.com/wslkit/skrog/issues/585)):
+
+```
+skrog config set audit.eventlog on
+```
+
+It is independent of `audit`: the file, the Event Log, both, or neither. It is
+followed live, like `audit`.
+
+Entries are in the **Application** log under the source **Skrog**. The message
+is the record itself, the same JSON line `audit.log` would hold, so a query
+parses it the way it parses the file. In Sentinel, for example:
+
+```kusto
+Event
+| where Source == "Skrog" and EventID between (100 .. 599)  // registered source; see below
+| extend r = parse_json(RenderedDescription)
+| project TimeGenerated, Computer, EventID, action = r.action, image = r.image, reason = r.error
+```
+
+A call the policy gate refused is logged at **warning** level under its own
+ID, the action's ID plus 400, with the rule and reason in `error`. Everything
+else is informational. The IDs are a contract: they do not change meaning, and
+a new action gets a new ID.
+
+| Action | ID | Denied |
+|---|---|---|
+| `image-pull` | 100 | 500 |
+| `image-push` | 101 | 501 |
+| `image-build` | 102 | 502 |
+| `container-create` | 110 | 510 |
+| `container-start` | 111 | 511 |
+| `container-stop` | 112 | 512 |
+| `container-kill` | 113 | 513 |
+| `container-restart` | 114 | 514 |
+| `container-pause` | 115 | 515 |
+| `container-unpause` | 116 | 516 |
+| `container-remove` | 117 | 517 |
+| `exec-create` | 120 | 520 |
+| `exec-start` | 121 | 521 |
+| `volume-create` | 130 | 530 |
+| `network-create` | 131 | 531 |
+
+ID 199 (599 when denied) is any action newer than this table, so a record is
+never dropped for want of an ID. ID 1 is not an audit record: it is the
+supervisor's own warnings and errors, which go to the same source.
+
+**Registering the source.** Writing needs no administrator rights, but Event
+Viewer renders an entry cleanly only when the source is registered, which
+writes `HKLM` and so needs elevation. `skrog install` registers it when run
+elevated. Otherwise, register it once from an elevated Windows PowerShell 5.1
+(`New-EventLog` is not in PowerShell 7):
+
+```powershell
+New-EventLog -LogName Application -Source Skrog
+```
+
+Unregistered, every entry still holds the full record and forwarders still
+collect it, but Event Viewer opens it with "the description for Event ID ...
+cannot be found". `skrog doctor` warns about that while `audit.eventlog` is on.
+
+The fields are the file's fields. The user's SID, image digests and bind
+mounts are not in either, because a record is built from the request line and
+query string only (see [Privacy](#privacy)). Policy changes and engine
+upgrades are not audit records yet.
+
 ## Privacy
 
 An event is derived from the request **line and query string only** — never the

@@ -6,14 +6,11 @@ import (
 	"crypto/x509"
 	"flag"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
 
-	"github.com/wslkit/skrog/internal/audit"
 	"github.com/wslkit/skrog/internal/config"
-	"github.com/wslkit/skrog/internal/logging"
 	"github.com/wslkit/skrog/internal/pipeproxy"
 	"github.com/wslkit/skrog/internal/policy"
 	"github.com/wslkit/skrog/internal/provision"
@@ -117,12 +114,7 @@ flags:
 	// One watcher, not one per request: it stats before it reads, so consulting
 	// it per docker call is cheap only if it is the same watcher each time.
 	settings := config.NewWatcher(opts.StateDir)
-	auditor := &audit.Switch{
-		Enabled: func() bool { return settings.Config().Audit },
-		Open: func() (io.WriteCloser, error) {
-			return logging.NewRotatingWriter(filepath.Join(opts.StateDir, "audit.log"), 0, 0)
-		},
-	}
+	auditor := newAuditSinks(opts.StateDir, settings, log)
 	defer auditor.Close()
 
 	// Provenance here too, for the #257 reason above: a rule the operator set

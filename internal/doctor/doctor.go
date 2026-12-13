@@ -102,6 +102,7 @@ func Registry() []Check {
 		checkWSLSizing(),
 		checkVirtiofs(),
 		checkHooks(),
+		checkAuditEventLog(),
 	}
 }
 

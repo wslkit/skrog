@@ -42,6 +42,9 @@ or "off". Defaults to 5m, like Docker Desktop's Resource Saver.`},
 			{config.KeyAudit, `record container-affecting API calls to audit.log in the state
 dir; on/off ("off" by default). Takes effect on the next docker
 call. See ` + "`skrog audit tail`" + `.`},
+			{config.KeyAuditEventLog, `send the same records to the Windows Event Log (Application,
+source "Skrog"), for Windows Event Forwarding and SIEM agents;
+on/off ("off" by default), independent of audit. See docs/audit.md.`},
 			{config.KeyAutostart, `start the supervisor at logon; on/off. Setting it writes or
 removes the per-user Run entry at once, the same as ` + "`skrog autostart\nenable|disable`" + `, and records the choice so ` + "`skrog doctor`" + ` can tell
 "turned off on purpose" from "went missing" -- and put a missing
