@@ -167,12 +167,40 @@ iptables -t raw -S PREROUTING | grep 'skrog #597'
 
 Outside mirrored mode there is no `loopback0`, so the rule never matches.
 
+## Docker networks on the VPN's addresses
+
+dockerd puts the default bridge on `172.17.0.0/16` and carves compose networks
+out of `172.18`–`172.31` and `192.168`. Corporate VPNs and LANs use the same
+private ranges, and WSL's own NAT network can land there too. When a docker
+network overlaps one of them, the engine sends traffic for those hosts to its
+own bridge. A container can't reach the VPN host, every docker command still
+works, and nothing says why: "it works off the VPN".
+
+`skrog doctor` compares every docker network's subnet with Windows' routes and
+names each overlap:
+
+```
+[warn] docker networks vs. Windows routes: 2 docker network(s) overlap a network Windows routes to
+         bridge (172.17.0.0/16) overlaps 172.16.0.0/12 on "PANGP Virtual Ethernet Adapter"
+         app_default (172.18.0.0/16) overlaps 172.16.0.0/12 on "PANGP Virtual Ethernet Adapter"
+       fix: give new networks a range nothing else uses: `skrog config set
+            engine.default-address-pools 10.201.0.0/16:24`; for the default bridge,
+            `skrog config set engine.bip 10.202.0.1/24`.
+```
+
+The ranges it suggests are ones that overlap nothing on this machine; with
+`10.0.0.0/8` routed, it suggests ranges high in `192.168` instead. Both
+settings are engine settings, validated like the others, and apply on `skrog
+restart`. A network that already exists keeps its subnet until it is
+recreated, so run `docker compose down` and `up` for a compose project.
+
 ## Why the global settings stay advisory
 
 `skrog doctor` names the VPN and shows the exact settings rather than applying
 them, because the effective fix (`~/.wslconfig`) is global to your WSL
-environment. That is a change you should make deliberately, seeing the diff —
-not one a `docker` wrapper should make behind your back.
+environment. That is a change you should make deliberately, seeing the diff:
+`skrog wsl-config apply` shows it and asks. It is not one a `docker` wrapper
+should make behind your back.
 
 The engine's own settings are a different matter: `engine.mtu` and `engine.dns`
 change only Skrog's distro, so those are commands rather than advice. The line

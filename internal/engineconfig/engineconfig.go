@@ -8,6 +8,7 @@ package engineconfig
 
 import (
 	"fmt"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,12 @@ const (
 	KindInt
 	// KindBool is true/false.
 	KindBool
+	// KindCIDRAddr is an address with a prefix, e.g. 10.200.0.1/24: a
+	// bridge's gateway and the subnet around it.
+	KindCIDRAddr
+	// KindAddressPools is base:size pairs -> [{"base":..,"size":..}]:
+	// "10.201.0.0/16:24" carves /24 networks out of 10.201.0.0/16.
+	KindAddressPools
 )
 
 // Key is one allowlisted daemon.json setting. Name is both the CLI suffix and
@@ -55,6 +62,8 @@ var keys = []Key{
 	{"max-concurrent-downloads", KindInt, "parallel layer pulls per image"},
 	{"max-concurrent-uploads", KindInt, "parallel layer pushes per image"},
 	{"mtu", KindInt, "MTU for the default bridge network -- lower it under a VPN that clamps the tunnel MTU, or pulls hang mid-layer (#63)"},
+	{"bip", KindCIDRAddr, "the default bridge's address and subnet, e.g. 10.200.0.1/24 -- move it off 172.17.0.0/16 when a VPN, your LAN or WSL's own network uses that range (#540)"},
+	{"default-address-pools", KindAddressPools, "where new networks (compose's included) take their subnets: base:size pairs, e.g. 10.201.0.0/16:24 -- move them off ranges your VPN or LAN uses (#540)"},
 	{"userland-proxy", KindBool, "relay published ports through docker-proxy instead of iptables NAT (Skrog defaults this to false: NAT is what makes -p ports reachable from Windows under mirrored networking)"},
 }
 
@@ -207,6 +216,39 @@ func parseValue(k Key, raw string) (value any, clear bool, err error) {
 			return nil, false, fmt.Errorf("%q is not true or false", raw)
 		}
 		return b, false, nil
+	case KindCIDRAddr:
+		ip, n, convErr := net.ParseCIDR(raw)
+		if convErr != nil || ip.To4() == nil {
+			return nil, false, fmt.Errorf("%q is not an IPv4 address with a prefix, e.g. 10.200.0.1/24", raw)
+		}
+		if ip.Equal(n.IP) {
+			// dockerd takes this as the bridge's own address; the network
+			// address cannot be one.
+			return nil, false, fmt.Errorf("%q is the network address; give the bridge's address in it, e.g. %s", raw, nextAddr(n))
+		}
+		return raw, false, nil
+	case KindAddressPools:
+		var pools []map[string]any
+		for _, part := range splitList(raw) {
+			base, sizeStr, ok := strings.Cut(part, ":")
+			_, n, convErr := net.ParseCIDR(strings.TrimSpace(base))
+			size, sizeErr := strconv.Atoi(strings.TrimSpace(sizeStr))
+			if !ok || convErr != nil || sizeErr != nil || n.IP.To4() == nil {
+				return nil, false, fmt.Errorf("%q is not base:size, e.g. 10.201.0.0/16:24", part)
+			}
+			ones, _ := n.Mask.Size()
+			if n.String() != strings.TrimSpace(base) {
+				return nil, false, fmt.Errorf("%q: the base must be a network address, e.g. %s", part, n)
+			}
+			if size < ones || size > 30 {
+				return nil, false, fmt.Errorf("%q: size %d must be between the base's /%d and /30", part, size, ones)
+			}
+			pools = append(pools, map[string]any{"base": n.String(), "size": size})
+		}
+		if len(pools) == 0 {
+			return nil, true, nil
+		}
+		return pools, false, nil
 	default:
 		return nil, false, fmt.Errorf("unhandled kind for %s", k.Name)
 	}
@@ -245,7 +287,13 @@ func renderValue(v any) string {
 	case []any:
 		parts := make([]string, len(t))
 		for i, e := range t {
-			parts[i] = renderValue(e)
+			parts[i] = renderPool(e)
+		}
+		return strings.Join(parts, ",")
+	case []map[string]any:
+		parts := make([]string, len(t))
+		for i, e := range t {
+			parts[i] = renderPool(e)
 		}
 		return strings.Join(parts, ",")
 	case map[string]string:
@@ -275,4 +323,25 @@ func renderMap(m map[string]any) string {
 		kv[i] = k + "=" + renderValue(m[k])
 	}
 	return strings.Join(kv, ",")
+}
+
+// renderPool renders an address pool as the base:size form set accepts, and
+// anything else as renderValue does.
+func renderPool(v any) string {
+	if m, ok := v.(map[string]any); ok && len(m) == 2 {
+		base, okBase := m["base"]
+		size, okSize := m["size"]
+		if okBase && okSize {
+			return renderValue(base) + ":" + renderValue(size)
+		}
+	}
+	return renderValue(v)
+}
+
+// nextAddr is the first host address in n, for an error that shows the fix.
+func nextAddr(n *net.IPNet) string {
+	ip := append(net.IP(nil), n.IP.To4()...)
+	ip[3]++
+	ones, _ := n.Mask.Size()
+	return fmt.Sprintf("%s/%d", ip, ones)
 }

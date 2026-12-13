@@ -108,6 +108,11 @@ type Facts struct {
 	// only the second question catches that.
 	EmulationPlatforms string
 
+	// DockerNetworks are the engine networks' IPv4 subnets, and HostRoutes
+	// the IPv4 routes on Windows, for the subnet-overlap check (#540).
+	DockerNetworks []DockerNetwork
+	HostRoutes     []HostRoute
+
 	// PublishedPorts is what running containers publish on the host side, and
 	// WSLNetworkingMode is the `networkingMode` from ~/.wslconfig ("" means the
 	// default, NAT). PublishScopeLAN is `network.publish-scope`. Together they
@@ -313,6 +318,9 @@ type GatherOptions struct {
 	// (#576). Supplied by the caller because it drives the docker CLI. Nil is
 	// allowed and means "not asked"; so does a nil return.
 	RegistryCache func(ctx context.Context) *regcache.Status
+	// DockerNetworks lists the engine's network subnets (#540); same reason
+	// as PublishedPorts. Nil is allowed and means "not asked".
+	DockerNetworks func(ctx context.Context) []DockerNetwork
 }
 
 // Gather reads the machine into Facts, degrading gracefully: doctor is what you
@@ -415,6 +423,14 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		f.MountTransport = p.MountTransport(ctx, pOpts)
 		// Published ports come from the caller (see GatherOptions): listing them
 		// needs the engine transport, which lives in cmd/skrog.
+		if opts.DockerNetworks != nil {
+			f.DockerNetworks = opts.DockerNetworks(ctx)
+			// Read only when there is something to compare them with: it is
+			// a PowerShell start, about a second.
+			if len(f.DockerNetworks) > 0 {
+				f.HostRoutes = gatherRoutes(ctx)
+			}
+		}
 		if opts.PublishedPorts != nil {
 			f.PublishedPorts = opts.PublishedPorts(ctx)
 		}
@@ -748,4 +764,46 @@ func tcpPublishers(ports []PublishedPort) []string {
 func LoopbackOnly(p PublishedPort) bool {
 	ip := net.ParseIP(p.HostIP)
 	return ip != nil && ip.IsLoopback()
+}
+
+// gatherRoutes reads Windows' IPv4 routes via Get-NetRoute, a standard-user
+// cmdlet. Nil when it cannot: the check that uses them is advisory.
+func gatherRoutes(ctx context.Context) []HostRoute {
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+		"Get-NetRoute -AddressFamily IPv4 | Select-Object DestinationPrefix,InterfaceAlias | ConvertTo-Json -Compress")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	return parseRoutes(out)
+}
+
+// parseRoutes turns Get-NetRoute's JSON into routes; a single route comes as
+// a bare object, several as an array.
+func parseRoutes(jsonOut []byte) []HostRoute {
+	type raw struct {
+		DestinationPrefix string `json:"DestinationPrefix"`
+		InterfaceAlias    string `json:"InterfaceAlias"`
+	}
+	trimmed := bytes.TrimSpace(jsonOut)
+	if len(trimmed) == 0 {
+		return nil
+	}
+	var many []raw
+	if trimmed[0] == '[' {
+		if json.Unmarshal(trimmed, &many) != nil {
+			return nil
+		}
+	} else {
+		var one raw
+		if json.Unmarshal(trimmed, &one) != nil {
+			return nil
+		}
+		many = []raw{one}
+	}
+	out := make([]HostRoute, 0, len(many))
+	for _, r := range many {
+		out = append(out, HostRoute{Prefix: r.DestinationPrefix, Interface: r.InterfaceAlias})
+	}
+	return out
 }

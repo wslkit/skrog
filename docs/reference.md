@@ -327,6 +327,8 @@ validated with `dockerd --validate` before they replace the live file, and
 applied by bouncing the engine (rolled back if it does not come back). Set an
 empty value to clear a key. Lists are comma-separated; maps are k=v,k=v.
 
+  engine.bip                      the default bridge's address and subnet, e.g. 10.200.0.1/24 -- move it off 172.17.0.0/16 when a VPN, your LAN or WSL's own network uses that range (#540)
+  engine.default-address-pools    where new networks (compose's included) take their subnets: base:size pairs, e.g. 10.201.0.0/16:24 -- move them off ranges your VPN or LAN uses (#540)
   engine.dns                      DNS servers for containers
   engine.dns-search               DNS search domains for containers
   engine.insecure-registries      registries reachable over HTTP or with an untrusted cert (host[:port] or CIDR); loopback stays insecure too

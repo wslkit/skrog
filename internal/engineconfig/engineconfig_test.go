@@ -29,6 +29,16 @@ func TestParseValue(t *testing.T) {
 		{"max-concurrent-downloads", "6", 6, false, false},
 		{"max-concurrent-downloads", "-1", nil, false, true},
 		{"max-concurrent-downloads", "x", nil, false, true},
+		{"bip", "10.200.0.1/24", "10.200.0.1/24", false, false},
+		{"bip", "10.200.0.0/24", nil, false, true}, // the network address, not the bridge's
+		{"bip", "10.200.0.1", nil, false, true},    // no prefix
+		{"bip", "fd00::1/64", nil, false, true},    // IPv6 is not what bip means
+		{"default-address-pools", "10.201.0.0/16:24, 10.202.0.0/16:24", []map[string]any{{"base": "10.201.0.0/16", "size": 24}, {"base": "10.202.0.0/16", "size": 24}}, false, false},
+		{"default-address-pools", "10.201.0.1/16:24", nil, false, true}, // not a network address
+		{"default-address-pools", "10.201.0.0/16:8", nil, false, true},  // larger than the base
+		{"default-address-pools", "10.201.0.0/16:31", nil, false, true}, // no room for hosts
+		{"default-address-pools", "10.201.0.0/16", nil, false, true},    // no size
+		{"default-address-pools", "", nil, true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key+"/"+tc.raw, func(t *testing.T) {
@@ -64,6 +74,8 @@ func TestRenderValueRoundTripsFromJSON(t *testing.T) {
 		{map[string]any{"max-file": "3", "max-size": "10m"}, "max-file=3,max-size=10m"},
 		{float64(6), "6"},
 		{true, "true"},
+		// default-address-pools as it decodes from daemon.json
+		{[]any{map[string]any{"base": "10.201.0.0/16", "size": float64(24)}}, "10.201.0.0/16:24"},
 	}
 	for _, tc := range cases {
 		if got := renderValue(tc.in); got != tc.want {
