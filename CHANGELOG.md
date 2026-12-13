@@ -12,6 +12,15 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-12
+
+A networking and visibility release. `skrog doctor` finds docker networks that overlap
+your VPN's or LAN's addresses, and two new engine settings move them. Mirrored WSL
+networking is one setting away. Audit records can go to the Windows Event Log. Doctor
+stops recommending virtiofs: on it, a container running as a non-root user can't write
+files it creates in a mounted Windows folder (WSL's bug, microsoft/WSL#41991). **If you
+switched to virtiofs and use dev containers, consider switching back** (docs/vm-sizing.md).
+
 ### Added
 
 - **`skrog doctor` finds docker networks on your VPN's addresses** (#540). dockerd's
@@ -1904,7 +1913,8 @@ Below are not ours, but you will hit them.
   both preserved. If you use the wslc backend with non-root containers, this
   is a reason to update WSL. The distro backend was never affected.
 
-[Unreleased]: https://github.com/wslkit/skrog/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/wslkit/skrog/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/wslkit/skrog/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/wslkit/skrog/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/wslkit/skrog/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/wslkit/skrog/compare/v0.13.1...v0.14.0
