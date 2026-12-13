@@ -2878,6 +2878,54 @@ func stageVirtiofsOwnership(t *testing.T, s *state) {
 	vfs := ownershipProbe(t, s, "virtiofs")
 
 	t.Logf("ownership on a bind-mounted Windows folder (#641):\n  9p:       %s\n  virtiofs: %s", nine, vfs)
+
+	// 9p is what most installs run, and its ownership is right: a regression
+	// there is Skrog's to fix.
+	p := probeFields(nine)
+	if p["0"]["after"] != "1234:1234" || p["1000"]["new"] != "1000:1000" || p["1000"]["mode"] != "600" {
+		t.Errorf("9p ownership changed: root chown, a non-root user's new file and its chmod "+
+			"all used to work on Skrog's bind mounts:\n%s", nine)
+	}
+
+	// virtiofs: the upstream bug, measured here on 3.0.5 -- root's chown
+	// reports success and changes nothing, a non-root user's new file belongs
+	// to root, and so that user cannot chmod it. docs/vm-sizing.md, doctor and
+	// the install hint say so. When a WSL release fixes it, this fails, which
+	// is the cue to drop those caveats.
+	v := probeFields(vfs)
+	if v["0"]["after"] == "1234:1234" && v["1000"]["new"] == "1000:1000" {
+		t.Errorf("virtiofs ownership now works on this WSL (%s): chown takes and a non-root user owns "+
+			"its files. Drop the caveat in docs/vm-sizing.md, doctor's virtiofs check and the "+
+			"install hint (#641).\n%s", wslVersion(t), vfs)
+	} else {
+		t.Logf("virtiofs ownership bug present, as documented (microsoft/WSL#41991)")
+	}
+}
+
+// probeFields parses ownershipProbe's output into fields per uid.
+func probeFields(out string) map[string]map[string]string {
+	res := map[string]map[string]string{}
+	for _, seg := range strings.Split(out, ";") {
+		f := map[string]string{}
+		for _, kv := range strings.Fields(seg) {
+			if k, v, ok := strings.Cut(kv, "="); ok {
+				f[k] = v
+			}
+		}
+		if uid := f["uid"]; uid != "" {
+			res[uid] = f
+		}
+	}
+	return res
+}
+
+// wslVersion is `wsl --version`'s first line, for a message that names the
+// release that changed something.
+func wslVersion(t *testing.T) string {
+	t.Helper()
+	out, _ := run(t, 30*time.Second, "wsl.exe", "--version")
+	line, _, _ := strings.Cut(strings.ReplaceAll(out, "\x00", ""), "\n")
+	return strings.TrimSpace(line)
 }
 
 // mountTransport is doctor's live reading of how Windows drives are mounted.
@@ -2920,6 +2968,7 @@ func ownershipProbe(t *testing.T, s *state, label string) string {
 		`printf 'uid=%s new=%s ' "$(id -u)" "$(stat -c %u:%g $f)"; ` +
 		`if chown 1234:1234 $f 2>/dev/null; then printf 'chown=ok '; else printf 'chown=refused '; fi; ` +
 		`printf 'after=%s ' "$(stat -c %u:%g $f)"; ` +
+		`if echo x >> $f 2>/dev/null; then printf 'append=ok '; else printf 'append=refused '; fi; ` +
 		`chmod 600 $f 2>/dev/null; printf 'mode=%s; ' "$(stat -c %a $f)"`
 	var parts []string
 	for _, user := range []string{"0:0", "1000:1000"} {
