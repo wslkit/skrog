@@ -272,11 +272,18 @@ pure Go, and upstream's own release target cross-builds Windows with a plain
 `go build`, so Skrog does the same, for both architectures:
 `third_party/docker-model/`, published as a `dockermodel-v*` release with the
 same provenance and signed checksums as the arm64 `docker.exe`. The build is
-reproducible too. Two builds of v1.2.10 came out byte-identical
-(`69fb2ba0…` for amd64, `cb600801…` for arm64).
+reproducible too. Two builds of v1.2.10 came out byte-identical.
 
-The release is [`dockermodel-v1.2.10`](https://github.com/wslkit/skrog/releases/tag/dockermodel-v1.2.10),
-and its digests are the ones above: the CI build matched the local builds.
+The current release is
+[`dockermodel-v1.2.11`](https://github.com/wslkit/skrog/releases/tag/dockermodel-v1.2.11),
+built from upstream's `v1.2.11` tag (`08dadf67`) with Go 1.27.5, the toolchain
+the docker CLI uses (`b32e6894…` for amd64, `9d278285…` for arm64). Upstream
+tagged v1.2.11 but has not published a GitHub release for it. Skrog takes it
+so the plugin is built with the same Go as the docker CLI
+([#606](https://github.com/wslkit/skrog/issues/606)). Against v1.2.10 it
+changes two things: registries whose token service is on the same host can
+log in again (docker/model-runner#1053), and the Diffusers inference backend
+is gone (docker/model-runner#1119).
 
 ### Why one of them is ours
 

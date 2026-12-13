@@ -46,6 +46,14 @@ useful than saying where the real one is.
   test-only override of where releases come from. Only a loopback `http://` address is
   accepted, and anything else is refused with an error rather than ignored.
 
+### Changed
+
+- **The `docker model` plugin is v1.2.11, built with Go 1.27.5** (#606), the same Go as
+  the docker CLI that `skrog cli install` lays down beside it. Upstream has tagged
+  v1.2.11 but not published a release for it. Against v1.2.10, registries whose token
+  service is on the same host can log in again (docker/model-runner#1053), and the
+  Diffusers inference backend is removed (docker/model-runner#1119).
+
 ### Fixed
 
 - **`network.publish-scope lan` no longer listens for ports published on loopback**
