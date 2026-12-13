@@ -2632,7 +2632,7 @@ func stageUpgradeApply(t *testing.T, s *state) {
 		t.Errorf("upgrade output does not report the new version:\n%s", out)
 	}
 
-	out, err = run(t, 30*time.Second, oldSkrog, "version")
+	out, err = run(t, 30*time.Second, oldSkrog, "version", "--state-dir", s.stateDir)
 	must(t, out, err, "skrog version after the upgrade")
 	if !strings.Contains(strings.SplitN(out, "\n", 2)[0], "0.0.2") {
 		t.Errorf("%s reports %q after the upgrade, want 0.0.2", oldSkrog, strings.SplitN(out, "\n", 2)[0])
