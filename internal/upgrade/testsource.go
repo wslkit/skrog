@@ -25,6 +25,12 @@ import (
 // not become an easier way to do that, from a CI file or a shared profile.
 // A non-loopback value is an error rather than ignored, so a misconfigured
 // test fails loudly instead of upgrading from GitHub.
+//
+// It is honoured only by a build with the upgradetestsource tag, which the
+// acceptance suite sets when it builds the binaries it upgrades. A release
+// build refuses to upgrade while it is set. Left set in a CI profile on a
+// machine with released binaries, it used to let any local account that could
+// bind the loopback port first serve both SHA256SUMS and the zip.
 const TestSourceEnv = "SKROG_UPGRADE_TEST_SOURCE"
 
 // TestSource reads TestSourceEnv. ok is false when it is unset.
@@ -32,6 +38,9 @@ func TestSource() (releasesURL, assetBase string, ok bool, err error) {
 	raw := strings.TrimSpace(os.Getenv(TestSourceEnv))
 	if raw == "" {
 		return "", "", false, nil
+	}
+	if !testSourceBuild {
+		return "", "", false, fmt.Errorf("%s is set, but only test builds of skrog honour it; unset it to upgrade from GitHub", TestSourceEnv)
 	}
 	base, err := loopbackBase(raw)
 	if err != nil {
@@ -44,6 +53,9 @@ func loopbackBase(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return "", err
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("%q has a query or fragment; give just the base URL", raw)
 	}
 	if u.Scheme != "http" {
 		return "", fmt.Errorf("%q is not an http:// URL", raw)
