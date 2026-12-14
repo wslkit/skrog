@@ -11,7 +11,6 @@ import (
 
 	"github.com/wslkit/skrog/internal/config"
 	"github.com/wslkit/skrog/internal/engineconfig"
-	"github.com/wslkit/skrog/internal/policy"
 	"github.com/wslkit/skrog/internal/provision"
 	"github.com/wslkit/skrog/internal/supervise"
 	"github.com/wslkit/skrog/internal/wsl"
@@ -34,9 +33,9 @@ so nothing here needs a restart to take effect. Where "live" needs a
 qualifier, the setting below says so — settings that configure the engine
 itself land when the engine next starts, which `+"`skrog restart`"+` asks for.
 
-An administrator can default or lock settings for the whole machine in the
-machine policy file (docs/policy.md); `+"`skrog config`"+` marks those, and
-`+"`config set`"+` refuses to change a locked one.
+An administrator can default or lock settings for the whole machine, in the
+machine policy file or through Group Policy (docs/policy.md); `+"`skrog config`"+`
+marks those, and `+"`config set`"+` refuses to change a locked one.
 
 `)
 		helpRows(os.Stderr, [][2]string{
@@ -282,7 +281,9 @@ func getConfig(opts provision.Options, key string) int {
 	if origins, err := config.Origins(opts.StateDir); err == nil {
 		switch origins[key] {
 		case config.OriginLocked, config.OriginMachineDefault:
-			fmt.Fprintf(os.Stderr, "  %s (%s)\n", origins[key], policy.MachinePath())
+			if m, err := config.MachineLayer(); err == nil {
+				fmt.Fprintf(os.Stderr, "  %s (%s)\n", origins[key], m.Source(key))
+			}
 		}
 	}
 	// What `system` means right now (#659). On stderr, so a script reading

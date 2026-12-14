@@ -38,11 +38,26 @@ var machineSource = policy.MachineConfig
 // watcher's change check. Tests replace it with machineSource.
 var machinePath = policy.MachinePath
 
+// registryStamp is the registry layer's version, for the watcher. Tests
+// replace it with machineSource.
+var registryStamp = policy.RegistryStamp
+
 // Layer is the machine layer after validation: every key known, every value
 // normalized the way \`skrog config set\` would store it.
 type Layer struct {
 	Defaults map[string]string
 	Locked   map[string]string
+	// Sources names where each key came from: the machine file or the
+	// registry key Group Policy writes.
+	Sources map[string]string
+}
+
+// Source names where key's machine entry came from, for messages.
+func (l Layer) Source(key string) string {
+	if s := l.Sources[key]; s != "" {
+		return s
+	}
+	return machinePath()
 }
 
 // notLockable are keys that are not a stored value at all. autostart is the
@@ -59,7 +74,7 @@ func MachineLayer() (Layer, error) {
 	if err != nil {
 		return Layer{}, err
 	}
-	l := Layer{Defaults: map[string]string{}, Locked: map[string]string{}}
+	l := Layer{Defaults: map[string]string{}, Locked: map[string]string{}, Sources: raw.Sources}
 	for _, sec := range []struct {
 		name string
 		in   map[string]string
@@ -69,23 +84,24 @@ func MachineLayer() (Layer, error) {
 		{"locked", raw.Locked, l.Locked},
 	} {
 		for k, v := range sec.in {
+			src := l.Source(k)
 			validate, ok := validators[k]
 			switch {
 			case !ok:
-				return Layer{}, fmt.Errorf("machine policy %s: config.%s: unknown config key %q", machinePath(), sec.name, k)
+				return Layer{}, fmt.Errorf("machine policy %s: %s: unknown config key %q", src, sec.name, k)
 			case notLockable[k]:
-				return Layer{}, fmt.Errorf("machine policy %s: config.%s: %s is not a stored setting and cannot be set here", machinePath(), sec.name, k)
+				return Layer{}, fmt.Errorf("machine policy %s: %s: %s is not a stored setting and cannot be set here", src, sec.name, k)
 			}
 			n, err := validate(v)
 			if err != nil {
-				return Layer{}, fmt.Errorf("machine policy %s: config.%s.%s: %w", machinePath(), sec.name, k, err)
+				return Layer{}, fmt.Errorf("machine policy %s: %s %s: %w", src, sec.name, k, err)
 			}
 			sec.out[k] = n
 		}
 	}
 	for k := range l.Locked {
 		if _, both := l.Defaults[k]; both {
-			return Layer{}, fmt.Errorf("machine policy %s: %s is under both config.defaults and config.locked; keep one", machinePath(), k)
+			return Layer{}, fmt.Errorf("machine policy %s: %s is under both config.defaults and config.locked; keep one", l.Source(k), k)
 		}
 	}
 	return l, nil
@@ -148,13 +164,14 @@ var ErrLocked = errors.New("locked by the machine policy")
 // machineStamp identifies the machine file's current version for the watcher:
 // its size and modification time, or "" when there is none.
 func machineStamp() string {
+	s := registryStamp()
 	p := machinePath()
 	if p == "" {
-		return ""
+		return s
 	}
 	fi, err := os.Stat(p)
 	if err != nil {
-		return ""
+		return s
 	}
-	return fmt.Sprintf("%d/%s", fi.Size(), fi.ModTime().UTC().Format(time.RFC3339Nano))
+	return s + fmt.Sprintf("file=%d/%s", fi.Size(), fi.ModTime().UTC().Format(time.RFC3339Nano))
 }

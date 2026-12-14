@@ -165,12 +165,25 @@ func runPolicyShow(args []string) int {
 		for _, line := range describe(src.Machine) {
 			fmt.Printf("  %s\n", line)
 		}
-		if mcfg != nil {
-			fmt.Printf("  settings: %d locked, %d defaulted (`skrog config` marks them)\n", len(mcfg.Locked), len(mcfg.Defaults))
+	}
+	// Machine settings (#657) come from the file above and/or the registry
+	// key Group Policy writes, so they get their own line: a registry-only
+	// fleet has no machine file to hang them under.
+	if mcfg != nil {
+		fromReg := 0
+		for _, s := range mcfg.Sources {
+			if s == policy.RegistrySource() {
+				fromReg++
+			}
 		}
-		if _, err := config.MachineLayer(); err != nil {
-			fmt.Printf("  settings: %v\n", err)
+		fmt.Printf("machine settings: %d locked, %d defaulted", len(mcfg.Locked), len(mcfg.Defaults))
+		if fromReg > 0 {
+			fmt.Printf(", %d from %s", fromReg, policy.RegistrySource())
 		}
+		fmt.Println(" (`skrog config` marks them)")
+	}
+	if _, err := config.MachineLayer(); err != nil {
+		fmt.Printf("machine settings: %v\n", err)
 	}
 	if src.MachinePath != "" {
 		fmt.Printf("\nyour rules: %s\n", policy.Path(dir))

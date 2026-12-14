@@ -14,10 +14,11 @@ import (
 // withMachine replaces the machine layer for one test.
 func withMachine(t *testing.T, l policy.ConfigLayer) {
 	t.Helper()
-	oldSrc, oldPath := machineSource, machinePath
+	oldSrc, oldPath, oldReg := machineSource, machinePath, registryStamp
 	machineSource = func() (policy.ConfigLayer, error) { return l, nil }
 	machinePath = func() string { return `C:\ProgramData\skrog\policy.yaml` }
-	t.Cleanup(func() { machineSource, machinePath = oldSrc, oldPath })
+	registryStamp = func() string { return "" }
+	t.Cleanup(func() { machineSource, machinePath, registryStamp = oldSrc, oldPath, oldReg })
 }
 
 func TestMachineLayerPrecedence(t *testing.T) {
@@ -132,10 +133,11 @@ func TestWatcherFollowsTheMachineFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	layer := policy.ConfigLayer{Locked: map[string]string{KeyAudit: "on"}}
-	oldSrc, oldPath := machineSource, machinePath
+	oldSrc, oldPath, oldReg := machineSource, machinePath, registryStamp
 	machineSource = func() (policy.ConfigLayer, error) { return layer, nil }
 	machinePath = func() string { return mfile }
-	t.Cleanup(func() { machineSource, machinePath = oldSrc, oldPath })
+	registryStamp = func() string { return "" }
+	t.Cleanup(func() { machineSource, machinePath, registryStamp = oldSrc, oldPath, oldReg })
 
 	w := NewWatcher(dir)
 	if !w.Config().Audit {

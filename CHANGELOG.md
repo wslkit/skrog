@@ -21,7 +21,9 @@ useful than saying where the real one is.
   `skrog config set` refuses to change a locked key and names the file, `skrog config`
   marks locked and machine-defaulted keys, and the supervisor picks up a changed file
   without a restart. The file's existing owner check applies, so a file a standard
-  user could have written locks nothing. Group Policy (registry and ADMX) is next.
+  user could have written locks nothing. The same defaults and locks can also come
+  from `HKLM\Software\Policies\Skrog\Config\{Defaults,Locked}`, where Group
+  Policy writes; for the same key the registry wins. An ADMX template is next.
 - **`skrog config set network.proxy system` makes the engine follow the Windows proxy**
   (#659). On a laptop that moves between networks, or whose proxy comes from a setup
   (PAC) script, a fixed proxy URL was wrong half the time. At every engine start Skrog
