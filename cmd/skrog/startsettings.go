@@ -40,7 +40,11 @@ func withStartSettings(opts provision.Options, c config.Config, hostCAs func() [
 	opts.GPUVendor = c.GPUVendor
 	opts.GUIEnabled = c.GUI
 	opts.EmulationPlatforms = c.EmulationPlatforms
-	opts.Network = provision.NetConfig{Proxy: c.Proxy, NoProxy: c.NoProxy}
+	if c.Proxy == config.ProxySystem {
+		opts.Network = systemNetConfig(c.NoProxy)
+	} else {
+		opts.Network = provision.NetConfig{Proxy: c.Proxy, NoProxy: c.NoProxy}
+	}
 	if c.ImportHostCAs && hostCAs != nil {
 		opts.Network.HostCAPEM = hostCAs()
 	}

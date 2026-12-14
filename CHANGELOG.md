@@ -14,6 +14,14 @@ useful than saying where the real one is.
 
 ### Added
 
+- **`skrog config set network.proxy system` makes the engine follow the Windows proxy**
+  (#659). On a laptop that moves between networks, or whose proxy comes from a setup
+  (PAC) script, a fixed proxy URL was wrong half the time. At every engine start Skrog
+  now reads the Windows proxy settings, resolves a setup script or auto-detection for
+  Docker Hub, and turns the Windows bypass list into `NO_PROXY`. A proxy on Windows' own
+  loopback is used only under mirrored networking, where the engine can reach it.
+  `skrog config get network.proxy` shows what it resolves to, and a new `skrog doctor`
+  check warns when Windows uses a proxy and the engine has none or a different one.
 - **`skrog doctor --bundle` writes one redacted zip for a bug report** (#658). A good
   report used to need half a dozen commands. The bundle holds `doctor`, `version`,
   `status --stats`, `config` and `policy show` output, the last 1000 lines of the

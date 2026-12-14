@@ -14,6 +14,57 @@ skrog restart                                    # applies the above
 `skrog doctor` flags the classic mistake — a proxy set without CA import — before
 you hit the x509 error.
 
+## Following the Windows proxy
+
+On a laptop that moves between office and home, or whose proxy comes from a
+setup (PAC) script, a fixed URL is wrong half the time. Let the engine follow
+Windows instead:
+
+```
+skrog config set network.proxy system
+skrog restart
+```
+
+At every engine start Skrog reads the proxy settings in Settings > Network &
+internet > Proxy (the same ones your browser uses):
+
+- **Manual proxy**: used as is. Its bypass list becomes `NO_PROXY`: `*.corp`
+  becomes `.corp`, `10.*` becomes `10.0.0.0/8`, and `<local>` becomes
+  `localhost,127.0.0.1`. Entries `NO_PROXY` has no way to say, such as `*corp*`,
+  are left out and named in the supervisor log.
+- **Setup script, or "Automatically detect settings"**: Windows runs the script
+  for Docker Hub (`registry-1.docker.io`) and the engine uses that answer. A
+  script that sends different registries to different proxies can't be expressed
+  as one proxy; the Docker Hub answer wins. Auto-detection that finds no script
+  falls back to the manual proxy, or to none, as Windows does. A setup script
+  that can't be downloaded leaves the engine without a proxy, and `skrog doctor`
+  says so.
+- Your own `network.no-proxy` is added after the Windows bypass list.
+
+`skrog config get network.proxy` prints what `system` means right now, and the
+supervisor log records what each start used.
+
+**It is read at engine start.** After moving networks, `skrog restart` picks up
+the change; a running engine keeps the proxy it started with.
+
+**A proxy on Windows' own loopback** (`127.0.0.1`, the usual shape of a VPN
+client's or security agent's local proxy) is reachable from the engine only with
+[mirrored networking](vpn.md). Under the default NAT networking, `127.0.0.1`
+inside WSL is the engine's own distro, so Skrog starts the engine without a
+proxy rather than one that fails every pull, and says why in the log. The
+engine's traffic still leaves through Windows, where such agents do their work.
+
+`skrog doctor` compares the two: it warns when Windows uses a proxy and the
+engine has none or a different one.
+
+### Proxies that need a login
+
+Skrog doesn't authenticate to a proxy itself. For an NTLM or Kerberos proxy, run
+a local proxy that does, such as [px](https://github.com/genotrance/px), and
+point the engine at it. px listens on Windows' loopback, so either use mirrored
+networking, or start px listening on all interfaces and set `network.proxy` to
+the Windows host's address as WSL sees it.
+
 ## What each does
 
 - **`network.import-host-cas`** — reads your Windows host's trusted root CA store

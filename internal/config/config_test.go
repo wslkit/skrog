@@ -140,3 +140,18 @@ func TestWSLDesiredExpandsTheNetworkingPreset(t *testing.T) {
 		t.Errorf("%s must say it lands in ~/.wslconfig on apply", KeyWSLNetworkingMode)
 	}
 }
+
+// `system` follows Windows (#659), whatever its case; anything else must
+// still be a URL.
+func TestProxyAcceptsSystem(t *testing.T) {
+	dir := t.TempDir()
+	if err := Set(dir, KeyProxy, "System"); err != nil {
+		t.Fatalf("set network.proxy System: %v", err)
+	}
+	if c, _ := Load(dir); c.Proxy != ProxySystem {
+		t.Errorf("stored as %q, want %q", c.Proxy, ProxySystem)
+	}
+	if err := Set(dir, KeyProxy, "proxy.corp:8080"); err == nil || !strings.Contains(err.Error(), ProxySystem) {
+		t.Errorf("a bare host:port should be refused with a hint at %q; got %v", ProxySystem, err)
+	}
+}

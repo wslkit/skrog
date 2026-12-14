@@ -88,6 +88,7 @@ func Registry() []Check {
 		checkAutostart(),
 		checkCLI(),
 		checkNetwork(),
+		checkSystemProxy(),
 		checkVPN(),
 		checkGPU(),
 		checkGUI(),

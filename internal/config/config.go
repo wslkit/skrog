@@ -437,11 +437,18 @@ func validateProxy(v string) (string, error) {
 	if v == "" {
 		return "", nil
 	}
+	if strings.EqualFold(v, ProxySystem) {
+		return ProxySystem, nil
+	}
 	if !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
-		return "", fmt.Errorf("%q must be an http:// or https:// URL", v)
+		return "", fmt.Errorf("%q must be an http:// or https:// URL, or %q to follow Windows", v, ProxySystem)
 	}
 	return v, nil
 }
+
+// ProxySystem as network.proxy makes the engine follow the Windows proxy
+// settings, read at every engine start (#659).
+const ProxySystem = "system"
 
 // validateEmulationPlatforms accepts the platforms the engine may emulate
 // (#462), normalised to the GOARCH spelling the rest of the code uses.
