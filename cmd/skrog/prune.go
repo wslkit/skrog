@@ -22,9 +22,9 @@ func runPrune(args []string) int {
 	fs := flag.NewFlagSet("prune", flag.ContinueOnError)
 	var (
 		all        = fs.Bool("all", false, "remove all unused images, not only dangling (untagged) ones")
-		until      = fs.Duration("until", 0, "only remove objects older than this, e.g. 168h (0 = any age)")
+		until      = fs.Duration("until", 0, "only remove containers, images and build cache older than this, e.g. 168h (0 = any age)")
 		buildCache = fs.Bool("build-cache", false, "also prune the BuildKit cache")
-		volumes    = fs.Bool("volumes", false, "also prune unused volumes — they hold data, so off by default")
+		volumes    = fs.Bool("volumes", false, "also prune unused volumes, whatever their age — they hold data, so off by default; not with --until")
 		asJSON     = fs.Bool("json", false, "emit machine-readable JSON")
 	)
 	fs.Usage = func() {
@@ -34,6 +34,10 @@ Frees disk on the engine: stopped containers first (so their images become
 unused), then unused images; --build-cache and --volumes widen it. A failed step
 never stops the others. Acts on whatever docker currently targets — the local
 engine or the remote selected with `+"`skrog remote use`"+`.
+
+--until limits containers, images and the build cache. Docker cannot prune
+volumes by age, so --volumes with --until is refused rather than removing
+every unused volume.
 
   skrog prune --until 168h               # keep anything from the last week
   skrog prune --all --build-cache        # the full sweep after a job
@@ -52,6 +56,12 @@ flags:
 		return exitUsage
 	}
 
+	popts := prune.Options{All: *all, Until: *until, BuildCache: *buildCache, Volumes: *volumes}
+	if err := popts.Validate(); err != nil {
+		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
+		return exitUsage
+	}
+
 	ctx, stop := interruptible()
 	defer stop()
 
@@ -63,9 +73,7 @@ flags:
 		}
 	}
 
-	res := prune.Run(ctx, prune.DockerRunner{}, prune.Options{
-		All: *all, Until: *until, BuildCache: *buildCache, Volumes: *volumes,
-	})
+	res := prune.Run(ctx, prune.DockerRunner{}, popts)
 
 	report := pruneJSON{ReclaimedBytes: res.ReclaimedBytes, Failed: res.Failed, Steps: []pruneStepJSON{}}
 	for _, st := range res.Steps {
