@@ -3,6 +3,8 @@ package supervise_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -131,7 +133,59 @@ func TestAFailedCommitLeavesNoTempFile(t *testing.T) {
 	if err := supervise.WriteDesired(dir, supervise.DesiredStopped); err == nil {
 		t.Skip("this platform replaced a file held open; nothing to assert")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "desired-state.tmp")); err == nil {
-		t.Error("desired-state.tmp was left behind after the commit gave up")
+	if left := tempFiles(t, dir); len(left) > 0 {
+		t.Errorf("temp files were left behind after the commit gave up: %v", left)
+	}
+}
+
+// tempFiles lists the commit temp files in dir, whatever their unique names.
+func tempFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+// Two writers of the same file shared one fixed temp path, so they truncated
+// and renamed each other's: one wrote the other's body, or failed because its
+// temp file had already been renamed away. Each commit now has its own.
+func TestConcurrentWritersOfOneFileDoNotCollide(t *testing.T) {
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	errs := make(chan error, 400)
+	for g := 0; g < 8; g++ {
+		d := supervise.DesiredRunning
+		if g%2 == 1 {
+			d = supervise.DesiredStopped
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 50; i++ {
+				if err := supervise.WriteDesired(dir, d); err != nil {
+					errs <- err
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("a concurrent write failed: %v", err)
+		break
+	}
+	if got := supervise.ReadDesired(dir); got != supervise.DesiredRunning && got != supervise.DesiredStopped {
+		t.Errorf("desired state = %q after concurrent writes", got)
+	}
+	if left := tempFiles(t, dir); len(left) > 0 {
+		t.Errorf("temp files left behind: %v", left)
 	}
 }
