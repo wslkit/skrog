@@ -24,6 +24,7 @@ import (
 	"github.com/wslkit/skrog/internal/supervise"
 	"github.com/wslkit/skrog/internal/version"
 	"github.com/wslkit/skrog/internal/vpnfingerprint"
+	"github.com/wslkit/skrog/internal/winlisten"
 	"github.com/wslkit/skrog/internal/winproxy"
 	"github.com/wslkit/skrog/internal/wsl"
 	"github.com/wslkit/skrog/internal/wslconfig"
@@ -126,6 +127,13 @@ type Facts struct {
 	PublishedPorts    []PublishedPort
 	WSLNetworkingMode string
 	PublishScopeLAN   bool
+	// PortHolders is who holds each port on every interface on the Windows
+	// side, read from the OS socket table (#540): Skrog's relay, something
+	// else, or nobody. Read only under publish-scope lan with a port to relay;
+	// PortHoldersRead says whether it was, and PortHoldersErr why not.
+	PortHolders     map[int]winlisten.Holder
+	PortHoldersRead bool
+	PortHoldersErr  string
 
 	// AutostartIntent is the recorded `autostart` setting (#515): "on", "off",
 	// or "" when none was recorded. Compared with Session0.AutostartConfigured,
@@ -445,6 +453,15 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		if opts.PublishedPorts != nil {
 			f.PublishedPorts = opts.PublishedPorts(ctx)
 		}
+		// One OS call, and only when the answer is used: the relay exists only
+		// under publish-scope lan, and only for TCP beyond loopback (#540).
+		if f.PublishScopeLAN && len(relayable(f.PublishedPorts)) > 0 {
+			if ls, err := listWindowsListeners(); err != nil {
+				f.PortHoldersErr = err.Error()
+			} else {
+				f.PortHolders, f.PortHoldersRead = winlisten.Holders(ls), true
+			}
+		}
 		// Same gate (#82): the reachability half execs in the distro (#576).
 		if opts.RegistryCache != nil {
 			f.Cache = opts.RegistryCache(ctx)
@@ -758,6 +775,21 @@ type PublishedPort struct {
 	// right-hand side of `-p 8080:80` is 80.
 	ContainerID   string `json:"containerId,omitempty"`
 	ContainerPort int    `json:"containerPort,omitempty"`
+}
+
+// listWindowsListeners reads the Windows socket table; tests replace it.
+var listWindowsListeners = winlisten.List
+
+// relayable is the published ports the publish-scope relay carries: TCP, not
+// bound to loopback (docs/ports.md).
+func relayable(ports []PublishedPort) []PublishedPort {
+	var out []PublishedPort
+	for _, p := range ports {
+		if strings.EqualFold(p.Proto, "tcp") && !LoopbackOnly(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // tcpPublishers is the distinct IDs of containers publishing a TCP port, in

@@ -147,6 +147,15 @@ supervisor logs `could not publish a container port beyond loopback` with the
 port and the error in `supervisor.log`, and relays the others. Low ports need
 no elevation: Windows lets a normal user bind them, and the relay does.
 
+`skrog doctor` checks this rather than assuming it
+([#540](https://github.com/wslkit/skrog/issues/540)). Under `publish-scope
+lan` it reads the Windows socket table and, for each published TCP port, says
+who holds it on every interface: Skrog's relay, another process by name
+(`System (pid 4)` is HTTP.sys), or nobody. A port held by something else is a
+warning, because a client on your network reaches that program instead of the
+container; the fix is a free host port (`-p 8081:80`). UDP ports are named as
+staying on this machine.
+
 ### The other route: mirrored networking
 
 ```
