@@ -2763,10 +2763,7 @@ func stageEmulation(t *testing.T, s *state) {
 	// The real proof: a foreign binary actually executes. A registered handler
 	// pointing at a missing or wrong interpreter looks identical in the table
 	// and fails here (#479).
-	out, err = dockerE(t, s, 5*time.Minute, "run", "--rm", "--platform", "linux/"+foreignArch,
-		"alpine", "uname", "-m")
-	must(t, out, err, "docker run --platform linux/"+foreignArch)
-	if got := strings.TrimSpace(out); !strings.Contains(got, uname) {
+	if got := foreignUname(t, s, "linux/"+foreignArch); !strings.Contains(got, uname) {
 		t.Fatalf("uname -m in a linux/%s container = %q, want %s", foreignArch, got, uname)
 	}
 	t.Logf("a linux/%s container ran on a %s host and reported %s",
@@ -2788,10 +2785,7 @@ func stageEmulation(t *testing.T, s *state) {
 		t.Fatalf("handler %s did not come back after `wsl --shutdown` and `skrog start`; "+
 			"registration is supposed to happen on every engine start", handler)
 	}
-	out, err = dockerE(t, s, 5*time.Minute, "run", "--rm", "--platform", "linux/"+foreignArch,
-		"alpine", "uname", "-m")
-	must(t, out, err, "docker run --platform after wsl --shutdown")
-	if got := strings.TrimSpace(out); !strings.Contains(got, uname) {
+	if got := foreignUname(t, s, "linux/"+foreignArch); !strings.Contains(got, uname) {
 		t.Fatalf("after `wsl --shutdown`, uname -m = %q, want %s", got, uname)
 	}
 	t.Logf("emulation survived `wsl --shutdown`, which is what registering on every start buys")
@@ -2818,6 +2812,27 @@ func stageEmulation(t *testing.T, s *state) {
 	// that works, and `stop` records a desired state that outlives the stage.
 	out, err = run(t, 5*time.Minute, s.skrog, "start", "--state-dir", s.stateDir)
 	must(t, out, err, "skrog start after the deregistration check")
+}
+
+// foreignUname pulls alpine for platform as its own step, then runs `uname -m`
+// in it, once more if the run printed nothing. A first-time pull inside `docker
+// run` once exited 0 with the pull's progress and none of the container's
+// output (run 49216549728); the rerun passed. Pulling first keeps the pull's
+// noise out of the answer, and the retry tells a lost line from a container
+// that did not run: two empty runs still fail.
+func foreignUname(t *testing.T, s *state, platform string) string {
+	t.Helper()
+	out, err := dockerE(t, s, 5*time.Minute, "pull", "--platform", platform, "alpine")
+	must(t, out, err, "docker pull --platform "+platform)
+	for attempt := 1; ; attempt++ {
+		out, err = dockerE(t, s, 2*time.Minute, "run", "--rm", "--platform", platform,
+			"alpine", "uname", "-m")
+		must(t, out, err, "docker run --platform "+platform)
+		if got := strings.TrimSpace(out); got != "" || attempt == 2 {
+			return got
+		}
+		t.Logf("docker run --platform %s exited 0 and printed nothing; running it once more", platform)
+	}
 }
 
 // stageVirtiofsOwnership records what ownership looks like on a bind-mounted
