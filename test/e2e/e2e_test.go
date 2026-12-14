@@ -2378,10 +2378,12 @@ func forceCleanup(s *state) {
 	cleanup("wsl.exe", "--unregister", distro)
 	// The per-workspace engine stageTargets creates (#539), should that stage
 	// have died before removing it.
-	if s.skrog != "" && s.stateDir != "" {
-		cleanup(s.skrog, "target", "remove", targetName, "--state-dir", s.stateDir, "--yes")
+	for _, name := range []string{targetName, prevTargetName} {
+		if s.skrog != "" && s.stateDir != "" {
+			cleanup(s.skrog, "target", "remove", name, "--state-dir", s.stateDir, "--yes")
+		}
+		cleanup("wsl.exe", "--unregister", "skrog-"+name)
 	}
-	cleanup("wsl.exe", "--unregister", "skrog-"+targetName)
 }
 
 // cleanupStepTimeout bounds each forceCleanup step. An uninstall is under a
@@ -3192,6 +3194,10 @@ func emulationHandlerPresent(t *testing.T, handler string) bool {
 // skrog-<name>, its pipe \.\pipe\skrog-<name>, its context skrog-<name>.
 const targetName = "e2e-two"
 
+// prevTargetName is the second engine stageTargets creates, pinned to the
+// build's rollback target, so two engine versions run side by side (#639).
+const prevTargetName = "e2e-prev"
+
 // stageTargets is #539 end to end, against a real second engine: create it,
 // switch to it, prove it is ISOLATED from the engine beside it, and remove it
 // without leaving anything behind. The suite's own engine and the machine's
@@ -3282,6 +3288,11 @@ func stageTargets(t *testing.T, s *state) {
 		t.Errorf("the suite's engine stopped answering: %v %s", err, v)
 	}
 
+	// Two engines on different pinned versions, side by side (#639): a second
+	// target at the build's rollback target, and `skrog use` moving what plain
+	// docker reports between them.
+	stageTwoVersions(t, s)
+
 	out, err = run(t, 5*time.Minute, s.skrog, "target", "--state-dir", s.stateDir, "--yes", "remove", targetName)
 	must(t, out, err, "skrog target remove")
 
@@ -3295,5 +3306,114 @@ func stageTargets(t *testing.T, s *state) {
 	}
 	if _, err := os.Stat(filepath.Join(s.stateDir, "engines", targetName)); err == nil {
 		t.Errorf("engine directory survived remove")
+	}
+}
+
+// stageTwoVersions runs inside stageTargets, while targetName exists on the
+// build's default engine. It creates prevTargetName at the previous published
+// engine version, switches between the two with `skrog use`, checks plain
+// docker (no --context) follows each switch, then removes the second engine.
+func stageTwoVersions(t *testing.T, s *state) {
+	t.Helper()
+	// Plain docker: whatever the current context is, with nothing in the
+	// environment overriding it.
+	dockerCurrent := func(args ...string) (string, error) {
+		var env []string
+		for _, kv := range os.Environ() {
+			switch strings.ToUpper(strings.SplitN(kv, "=", 2)[0]) {
+			case "DOCKER_HOST", "DOCKER_CONTEXT":
+				continue
+			}
+			env = append(env, kv)
+		}
+		env = append(env, "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+filepath.Dir(s.docker))
+		return runEnv(t, env, time.Minute, s.docker, args...)
+	}
+	serverVersion := func() string {
+		v, err := dockerCurrent("version", "--format", "{{.Server.Version}}")
+		if err != nil {
+			t.Fatalf("docker version through the current context: %v\n%s", err, v)
+		}
+		return strings.TrimSpace(v)
+	}
+
+	// The default and the version before it, from the build's own manifest:
+	// nothing here is hardcoded, so a version bump needs no test change.
+	out, err := run(t, time.Minute, s.skrog, "engine", "list", "--state-dir", s.stateDir, "--json")
+	must(t, out, err, "skrog engine list --json")
+	var list struct {
+		Available []struct {
+			Version   string `json:"version"`
+			Default   bool   `json:"default"`
+			Published bool   `json:"published"`
+		} `json:"available"`
+	}
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
+		t.Fatalf("engine list --json is not JSON: %v\n%s", err, out)
+	}
+	def, prev := "", ""
+	for _, e := range list.Available {
+		switch {
+		case e.Default:
+			def = e.Version
+		case prev == "" && e.Published && def != "" && e.Version != def:
+			prev = e.Version
+		}
+	}
+	if def == "" || prev == "" {
+		t.Fatalf("engine list offers no default and older published version to pin:\n%s", out)
+	}
+	t.Logf("default engine %s, previous %s", def, prev)
+
+	out, err = run(t, 15*time.Minute, s.skrog, "target", "--state-dir", s.stateDir, "--headless", "create", prevTargetName, "--engine-version", prev)
+	must(t, out, err, "skrog target create --engine-version "+prev)
+
+	// `skrog use` decides what plain docker talks to, in both directions.
+	for _, step := range []struct{ name, want string }{
+		{prevTargetName, prev},
+		{targetName, def},
+		{prevTargetName, prev},
+	} {
+		out, err = run(t, 5*time.Minute, s.skrog, "use", "--state-dir", s.stateDir, step.name)
+		must(t, out, err, "skrog use "+step.name)
+		if got := serverVersion(); got != step.want {
+			t.Errorf("after `skrog use %s`, docker reports engine %s, want %s", step.name, got, step.want)
+		}
+	}
+
+	// The list agrees: each target at its own version.
+	out, err = run(t, time.Minute, s.skrog, "target", "--state-dir", s.stateDir, "--json", "list")
+	must(t, out, err, "skrog target list --json")
+	var tl struct {
+		Targets []struct {
+			Name          string `json:"name"`
+			EngineVersion string `json:"engineVersion"`
+		} `json:"targets"`
+	}
+	if err := json.Unmarshal([]byte(out), &tl); err != nil {
+		t.Fatalf("target list --json is not JSON: %v\n%s", err, out)
+	}
+	seen := map[string]string{}
+	for _, e := range tl.Targets {
+		seen[e.Name] = e.EngineVersion
+	}
+	if seen[targetName] != def || seen[prevTargetName] != prev {
+		t.Errorf("target list versions = %v, want %s=%s and %s=%s", seen, targetName, def, prevTargetName, prev)
+	}
+
+	// Remove the current one. Its context goes with it, so switch back first
+	// the way a user would, then remove.
+	out, err = run(t, 5*time.Minute, s.skrog, "use", "--state-dir", s.stateDir, targetName)
+	must(t, out, err, "skrog use "+targetName)
+	out, err = run(t, 5*time.Minute, s.skrog, "target", "--state-dir", s.stateDir, "--yes", "remove", prevTargetName)
+	must(t, out, err, "skrog target remove "+prevTargetName)
+	if wl, _ := run(t, 30*time.Second, "wsl.exe", "--list", "--quiet"); strings.Contains(strings.ReplaceAll(wl, "\x00", ""), "skrog-"+prevTargetName) {
+		t.Errorf("distro skrog-%s still registered after remove:\n%s", prevTargetName, wl)
+	}
+	if ctxs, _ := runEnv(t, os.Environ(), 30*time.Second, s.docker, "context", "ls", "--format", "{{.Name}}"); strings.Contains(ctxs, "skrog-"+prevTargetName) {
+		t.Errorf("docker context skrog-%s survived remove:\n%s", prevTargetName, ctxs)
+	}
+	if got := serverVersion(); got != def {
+		t.Errorf("after removing %s, docker reports engine %s, want %s", prevTargetName, got, def)
 	}
 }
