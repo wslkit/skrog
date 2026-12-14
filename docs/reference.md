@@ -351,7 +351,9 @@ to clear one. Events:
 
 Corporate network (applied to the engine on its next start; `skrog restart`
 asks for one):
-  network.proxy          http(s):// proxy for the engine's registry pulls
+  network.proxy          http(s):// proxy for the engine's registry pulls, or
+                             "system" to follow Windows' proxy settings (PAC
+                             included), read at every engine start
   network.no-proxy       proxy bypass list (comma-separated)
   network.import-host-cas   trust the host's root CA store inside the engine
                              (the fix for a TLS-inspecting proxy; on/off)

@@ -24,6 +24,7 @@ import (
 	"github.com/wslkit/skrog/internal/supervise"
 	"github.com/wslkit/skrog/internal/version"
 	"github.com/wslkit/skrog/internal/vpnfingerprint"
+	"github.com/wslkit/skrog/internal/winproxy"
 	"github.com/wslkit/skrog/internal/wsl"
 	"github.com/wslkit/skrog/internal/wslconfig"
 )
@@ -159,6 +160,11 @@ type Facts struct {
 	// trust is on (#62).
 	Proxy         string
 	ImportHostCAs bool
+
+	// WindowsProxy is what the Windows proxy settings resolve to for the
+	// engine's registry, and WindowsProxyErr why they could not be read (#659).
+	WindowsProxy    winproxy.Resolved
+	WindowsProxyErr error
 
 	// VPNs are the corporate VPN clients detected from the host's active network
 	// adapters, each with its recommended connectivity settings (#63).
@@ -460,6 +466,12 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 			}
 		}
 	}
+
+	// The proxy Windows uses now, for the system-proxy check (#659). Bounded:
+	// a PAC download or WPAD lookup that hangs must not hold doctor.
+	pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
+	f.WindowsProxy, f.WindowsProxyErr = winproxy.Resolve(pctx, winproxy.DefaultTarget)
+	pcancel()
 
 	f.VPNs = vpnfingerprint.Detect(gatherAdapters(ctx))
 	f.CLI = gatherCLIStatus(stateDir)

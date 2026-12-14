@@ -127,6 +127,10 @@ type NetConfig struct {
 	// comma-separated bypass list.
 	Proxy   string
 	NoProxy string
+	// ProxyNote says where Proxy came from when it was not typed in, as with
+	// `network.proxy system` (#659). Logged at start, so the supervisor log
+	// says what the engine was given and why.
+	ProxyNote string
 	// HostCAPEM is a PEM bundle of extra root CAs to trust — the fix for a
 	// TLS-inspecting corporate proxy whose root the engine does not know. Empty
 	// removes any Skrog-installed host CAs.
@@ -428,6 +432,10 @@ func proxyEnv(proxy, noProxy string) string {
 // means nothing can run in the distro (#609): this is the start's first exec,
 // so it is where a VM WSL cannot create shows up.
 func (p *Provisioner) applyNetwork(ctx context.Context, opts Options) error {
+	if opts.Network.ProxyNote != "" {
+		p.logger().Info("engine proxy from the Windows settings", "proxy", opts.Network.Proxy,
+			"noProxy", opts.Network.NoProxy, "note", opts.Network.ProxyNote)
+	}
 	envErr := p.writeDistroFile(ctx, opts, "/etc/skrog/network.env",
 		[]byte(proxyEnv(opts.Network.Proxy, opts.Network.NoProxy)))
 	if envErr != nil {

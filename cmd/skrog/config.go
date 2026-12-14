@@ -105,7 +105,9 @@ to clear one. Events:
 		fmt.Fprintf(os.Stderr, `
 Corporate network (applied to the engine on its next start; `+"`skrog restart`"+`
 asks for one):
-  %s          http(s):// proxy for the engine's registry pulls
+  %s          http(s):// proxy for the engine's registry pulls, or
+                             "system" to follow Windows' proxy settings (PAC
+                             included), read at every engine start
   %s       proxy bypass list (comma-separated)
   %s   trust the host's root CA store inside the engine
                              (the fix for a TLS-inspecting proxy; on/off)
@@ -249,6 +251,16 @@ func getConfig(opts provision.Options, key string) int {
 		return exitError
 	}
 	fmt.Println(v)
+	// What `system` means right now (#659). On stderr, so a script reading
+	// the value still gets exactly the value.
+	if key == config.KeyProxy && v == config.ProxySystem {
+		nc := systemNetConfig("")
+		fmt.Fprintf(os.Stderr, "  %s\n", strings.TrimPrefix(nc.ProxyNote, "network.proxy system: "))
+		if nc.NoProxy != "" {
+			fmt.Fprintf(os.Stderr, "  bypass: %s\n", nc.NoProxy)
+		}
+		fmt.Fprintln(os.Stderr, "  read at every engine start; after moving networks, `skrog restart` picks up the change")
+	}
 	return exitOK
 }
 
