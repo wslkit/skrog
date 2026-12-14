@@ -65,6 +65,9 @@ func diagnosticsItems(exe, stateDir string) []bundleItem {
 			func(context.Context) (string, error) {
 				dir := optsWithResolvedStateDir(provision.Options{StateDir: stateDir}).StateDir
 				lines, _, err := lastLines(filepath.Join(dir, "watchdog.log"), bundleLogLines)
+				if errors.Is(err, os.ErrNotExist) {
+					return "(no watchdog log: the watchdog has not run here)\n", nil
+				}
 				return strings.Join(lines, "\n") + "\n", err
 			}},
 		{"wslconfig.txt", "%UserProfile%\\.wslconfig", func(context.Context) (string, error) {
