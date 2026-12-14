@@ -12,6 +12,16 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A hung WSL can no longer freeze the supervisor while it starts the engine** (found
+  in a code review). 0.16.3 put time limits on stopping the engine and on the check for
+  running containers; starting it still ran `wsl.exe` with no limit while holding the
+  supervisor's lock, so a wedged WSL service blocked it, and every docker command
+  waiting to wake the engine. A start now gives up after 5 minutes and is retried on the
+  usual backoff. dockerd and the agent, which the start launches, aren't bound by that
+  limit and keep running for as long as the supervisor does.
+
 ## [0.16.4] — 2026-12-13
 
 A fix release from the same code review. `skrog relocate`'s errors now say what

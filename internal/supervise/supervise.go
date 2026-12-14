@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/wslkit/skrog/internal/wsl"
 )
 
 // Engine is what the supervisor drives. The seam matches what the provisioner
@@ -524,7 +526,7 @@ func (s *Supervisor) reconcileLocked(ctx context.Context, up bool, probeErr erro
 			return // still backing off
 		}
 		s.log().Warn("engine is down; starting it", "consecutiveFailures", s.failures)
-		if err := s.Engine.Start(ctx); err != nil {
+		if err := s.startEngine(ctx); err != nil {
 			s.failures++
 			delay := s.backoff()
 			s.nextTry = time.Now().Add(delay)
@@ -783,7 +785,7 @@ func (s *Supervisor) Demand(ctx context.Context) error {
 	}
 	s.log().Info("connection while idle; cold-starting the engine")
 	began := time.Now()
-	if err := s.Engine.Start(ctx); err != nil {
+	if err := s.startEngine(ctx); err != nil {
 		s.failures++
 		delay := s.backoff()
 		s.nextTry = time.Now().Add(delay)
@@ -860,23 +862,36 @@ func (s *Supervisor) Serving() bool {
 	return ReadDesired(s.Config.StateDir) != DesiredStopped
 }
 
-// stopTimeout and busyTimeout bound the engine calls the supervisor makes
-// while holding s.mu.
+// startTimeout, stopTimeout and busyTimeout bound the engine calls the
+// supervisor makes while holding s.mu.
 //
-// Both run wsl.exe, which has no deadline of its own. Under the lock, a
+// All three run wsl.exe, which has no deadline of its own. Under the lock, a
 // wedged wslservice used to block the tick forever, and with it every pipe
 // connection waiting in Demand. A stop is a `wsl --terminate` plus the
 // emulation cleanup, normally a second or two; the container probe is one
 // round trip.
 //
-// Engine.Start is not bounded here on purpose: its context also owns the
-// wsl.exe process dockerd runs under, so a deadline on it would kill the
-// engine it had just started. Its wait for dockerd is bounded by
-// provision.Options.StartTimeout.
+// A start is a few seconds warm and rarely over half a minute cold, and its
+// wait for dockerd's socket is already capped at
+// provision.Options.StartTimeout (60s). Five minutes covers that cap plus a
+// slow first boot many times over, and is still an end.
 const (
-	stopTimeout = 2 * time.Minute
-	busyTimeout = 30 * time.Second
+	startTimeout = 5 * time.Minute
+	stopTimeout  = 2 * time.Minute
+	busyTimeout  = 30 * time.Second
 )
+
+// startEngine starts the engine under startTimeout.
+//
+// The deadline is on the start, not the engine. Engine.Start launches dockerd
+// and the agent as wsl.exe processes tied to the context they are started
+// with, so a plain deadline would kill the engine it had just started. They
+// are tied to ctx, the supervisor's own lifetime, instead.
+func (s *Supervisor) startEngine(ctx context.Context) error {
+	sctx, cancel := context.WithTimeout(wsl.WithProcessLifetime(ctx, ctx), startTimeout)
+	defer cancel()
+	return s.Engine.Start(sctx)
+}
 
 func (s *Supervisor) stopEngine(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, stopTimeout)
