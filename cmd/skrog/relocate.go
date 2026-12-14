@@ -193,14 +193,28 @@ flags:
 // reportRelocateError prints the failure in the shape the user can act on.
 func reportRelocateError(err error, asJSON bool) int {
 	var short *relocate.ErrNotEnoughSpace
+	var stopped *relocate.ErrStopped
 	var orphan *relocate.ErrOrphaned
 	switch {
 	case errors.As(err, &short):
 		if !asJSON {
-			fmt.Fprintf(os.Stderr, "skrog: %v\n", short)
-			fmt.Fprintln(os.Stderr, "  Free some space on that drive, or pick another one. Nothing was changed.")
+			// A --fast that fell back after stopping the engine gets here
+			// too, so print the whole error and only claim "nothing was
+			// changed" when the engine was never stopped.
+			fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
+			if errors.As(err, &stopped) {
+				fmt.Fprintln(os.Stderr, "  Free some space on that drive, or pick another one. `skrog start` brings the engine back.")
+			} else {
+				fmt.Fprintln(os.Stderr, "  Free some space on that drive, or pick another one. Nothing was changed.")
+			}
 		}
 		return exitNoSpace
+	case errors.As(err, &stopped):
+		if !asJSON {
+			fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
+			fmt.Fprintln(os.Stderr, "  `skrog start` brings the engine back.")
+		}
+		return exitError
 	case errors.As(err, &orphan):
 		// The one case where the user must act to get their data back, so it
 		// gets the whole message rather than a one-line summary.

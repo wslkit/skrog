@@ -254,7 +254,13 @@ Step 3 is destructive and irreversible, which is why the archive is written and
 verified first: between unregister and a completed import, that archive is the
 only copy of your data. It is therefore never cleaned up on a failure. If the
 import fails, the error prints the exact `wsl --import` command that puts
-everything back, and `--keep-archive` keeps it even on success.
+everything back, and the manifest already names the new location that command
+imports into. `--keep-archive` keeps the archive even on success.
+
+A failure before step 3 leaves the engine where it was, stopped: the error says
+so, and `skrog start` brings it back. With `--restart`, a new location where the
+engine will not start keeps the archive too, and the error prints the `wsl
+--unregister` and `wsl --import` that re-create the engine from it.
 
 The archive lands on the **target** drive, not beside the current one. The
 reason to relocate is usually that the current drive is full, and staging there

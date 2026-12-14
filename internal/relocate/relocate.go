@@ -18,6 +18,7 @@ package relocate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -106,6 +107,51 @@ func (e *ErrOrphaned) Error() string {
 }
 
 func (e *ErrOrphaned) Unwrap() error { return e.Err }
+
+// ErrStopped is a failure after the engine was stopped but before anything
+// else changed: the distro is still registered at the old data dir with its
+// disk, and only needs starting again. Its own type so the command never says
+// "nothing was changed" about an engine it left stopped.
+type ErrStopped struct {
+	// Dir is the data dir the engine is still in.
+	Dir string
+	// Archive, when set, is a staged export left behind. The engine does not
+	// need it; it is named so the user can delete it.
+	Archive string
+	Err     error
+}
+
+func (e *ErrStopped) Error() string {
+	msg := fmt.Sprintf("%v; the engine is unchanged at %s, and stopped", e.Err, e.Dir)
+	if e.Archive != "" {
+		msg += fmt.Sprintf("\n  The staged archive %s is not needed; delete it.", e.Archive)
+	}
+	return msg
+}
+
+func (e *ErrStopped) Unwrap() error { return e.Err }
+
+// ErrStartFailed is a relocation that completed — the distro is registered
+// at the new data dir and the manifest records it — but whose engine did not
+// start there. The archive is kept, because starting is the only real test of
+// the new disk, and the recovery replaces the registered distro from it.
+type ErrStartFailed struct {
+	Distro  string
+	Dir     string
+	Archive string
+	Err     error
+}
+
+func (e *ErrStartFailed) Error() string {
+	return fmt.Sprintf("the engine moved to %s, but starting it there failed: %v\n"+
+		"  The export is kept at %s.\n"+
+		"  Run `skrog doctor`. If the new disk is bad, re-create the engine from the export with:\n"+
+		"    wsl --unregister %s\n"+
+		"    wsl --import %s %s %s",
+		e.Dir, e.Err, e.Archive, e.Distro, e.Distro, e.Dir, e.Archive)
+}
+
+func (e *ErrStartFailed) Unwrap() error { return e.Err }
 
 // Volume is the seam onto the filesystem facts a relocation needs, so the
 // planning half is testable without a real disk.
@@ -330,7 +376,7 @@ func (r *Runner) Run(ctx context.Context, opts Options) (Report, error) {
 		// The distro is verifiably where it was: take the slow, safe path.
 		r.log().Warn("falling back to export and import", "reason", reason)
 		if rep, err = r.fallBack(opts, reason); err != nil {
-			return rep, fmt.Errorf("%w; the engine is unchanged at %s, and stopped", err, rep.From)
+			return rep, &ErrStopped{Dir: rep.From, Err: err}
 		}
 	}
 	return r.exportImport(ctx, rep, opts)
@@ -372,7 +418,8 @@ func (r *Runner) move(ctx context.Context, rep *Report, opts Options) (moved boo
 			return false, "", &ErrMoveUnclear{Distro: opts.Distro, From: rep.From, To: rep.To, Err: merr}
 		}
 		if ctx.Err() != nil {
-			return false, "", fmt.Errorf("relocate: interrupted before the disk moved; the engine is unchanged at %s, and stopped: %w", rep.From, ctx.Err())
+			return false, "", &ErrStopped{Dir: rep.From,
+				Err: fmt.Errorf("relocate: interrupted before the disk moved: %w", ctx.Err())}
 		}
 		if held {
 			return false, fmt.Sprintf("WSL did not release %s within %s", DiskName, wait), nil
@@ -448,7 +495,7 @@ func (r *Runner) exportImport(ctx context.Context, rep Report, opts Options) (Re
 	r.log().Info("exporting the engine before the move", "distro", opts.Distro, "to", rep.To)
 	meta, err := mgr.Save(ctx, name, "")
 	if err != nil {
-		return rep, fmt.Errorf("exporting the engine: %w", err)
+		return rep, &ErrStopped{Dir: rep.From, Err: fmt.Errorf("exporting the engine: %w", err)}
 	}
 	rep.MovedBytes, rep.SHA256 = meta.SizeBytes, meta.SHA256
 
@@ -458,7 +505,27 @@ func (r *Runner) exportImport(ctx context.Context, rep Report, opts Options) (Re
 	if err := mgr.Restore(ctx, name); err != nil {
 		// The archive is never cleaned up on this path: if the unregister
 		// happened and the import did not, it is the only copy of the data.
-		return rep, &ErrOrphaned{Distro: opts.Distro, Archive: mgr.ArchivePath(name), Dir: rep.To, Err: err}
+		var orphan *snapshot.ErrOrphaned
+		if errors.As(err, &orphan) {
+			// The recovery imports into the new dir, so record it now: a
+			// user who follows it then has a manifest that agrees.
+			if r.Commit != nil {
+				if cerr := r.Commit(rep.To); cerr != nil {
+					r.log().Warn("recording the new data dir after a failed import", "err", cerr)
+				}
+			}
+			return rep, &ErrOrphaned{Distro: opts.Distro, Archive: mgr.ArchivePath(name), Dir: rep.To, Err: orphan.Err}
+		}
+		// Restore failed before it unregistered anything (a checksum that
+		// does not match, an unregister WSL refused): the old engine is
+		// still there. Say so only when its disk is, too.
+		if _, serr := os.Stat(filepath.Join(rep.From, DiskName)); serr == nil {
+			return rep, &ErrStopped{Dir: rep.From, Archive: mgr.ArchivePath(name),
+				Err: fmt.Errorf("importing the engine into %s: %w", rep.To, err)}
+		}
+		return rep, fmt.Errorf("importing the engine into %s: %w\n"+
+			"  The export is kept at %s; check `wsl -l -v` and `skrog doctor` before deleting it",
+			rep.To, err, mgr.ArchivePath(name))
 	}
 	if _, err := os.Stat(filepath.Join(rep.To, DiskName)); err != nil {
 		return rep, &ErrOrphaned{Distro: opts.Distro, Archive: mgr.ArchivePath(name), Dir: rep.To,
@@ -489,8 +556,7 @@ func (r *Runner) exportImport(ctx context.Context, rep Report, opts Options) (Re
 	// lines later exactly as before, and on failure the user still has it.
 	if opts.Restart {
 		if err := r.Start(ctx); err != nil {
-			return rep, &ErrOrphaned{Distro: opts.Distro, Archive: mgr.ArchivePath(name), Dir: rep.To,
-				Err: fmt.Errorf("the engine moved to %s, but starting it there failed: %w", rep.To, err)}
+			return rep, &ErrStartFailed{Distro: opts.Distro, Dir: rep.To, Archive: mgr.ArchivePath(name), Err: err}
 		}
 		rep.Restarted = true
 	}
