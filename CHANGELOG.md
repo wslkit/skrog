@@ -12,6 +12,15 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+## [0.16.4] — 2026-12-13
+
+A fix release from the same code review. `skrog relocate`'s errors now say what
+happened and how to recover, removing a named engine keeps its snapshots and audit log
+unless `--purge`, and `skrog prune --volumes --until` is refused instead of removing
+every unused volume. Saving a snapshot over an existing name keeps the old one until the
+new one is complete, and `skrog doctor` and `skrog wsl-config apply` lose two false
+alarms.
+
 ### Fixed
 
 - **`skrog relocate`'s errors now say what actually happened** (found in a code
@@ -2107,7 +2116,8 @@ Below are not ours, but you will hit them.
   both preserved. If you use the wslc backend with non-root containers, this
   is a reason to update WSL. The distro backend was never affected.
 
-[Unreleased]: https://github.com/wslkit/skrog/compare/v0.16.3...HEAD
+[Unreleased]: https://github.com/wslkit/skrog/compare/v0.16.4...HEAD
+[0.16.4]: https://github.com/wslkit/skrog/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/wslkit/skrog/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/wslkit/skrog/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/wslkit/skrog/compare/v0.16.0...v0.16.1
