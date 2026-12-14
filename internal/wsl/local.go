@@ -216,7 +216,8 @@ func (l *Local) execArgs(distro, user string) []string {
 }
 
 // Start launches a command inside a distro without waiting for it, for
-// long-lived processes such as dockerd.
+// long-lived processes such as dockerd. The process ends with ctx, or with the
+// lifetime WithProcessLifetime put on it.
 func (l *Local) Start(ctx context.Context, distro, user string, args ...string) (func(), error) {
 	if distro == "" {
 		return nil, fmt.Errorf("wsl: Start needs a distro name")
@@ -225,7 +226,7 @@ func (l *Local) Start(ctx context.Context, distro, user string, args ...string) 
 		return nil, fmt.Errorf("wsl: Start needs a command")
 	}
 	full := append(l.execArgs(distro, user), args...)
-	return l.runner().Start(ctx, l.exe(), full...)
+	return l.runner().Start(processContext(ctx), l.exe(), full...)
 }
 
 // execRunner runs real processes.
