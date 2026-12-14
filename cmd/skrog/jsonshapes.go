@@ -113,6 +113,11 @@ type cliToolJSON struct {
 type configListJSON struct {
 	Settings map[string]string `json:"settings"`
 	Engine   map[string]string `json:"engine"`
+	// Locked are the keys the machine policy pins (#657); always an array.
+	// MachineDefaults are keys whose value is the machine's default because
+	// the user has not set them.
+	Locked          []string `json:"locked"`
+	MachineDefaults []string `json:"machineDefaults"`
 }
 
 // profileListJSON is `skrog profile --json`; profiles is always an array.
@@ -272,6 +277,9 @@ type policyShowJSON struct {
 	// (#386). Unchanged shape for a machine with no fleet policy, which is
 	// most of them.
 	Rules policy.Rules `json:"rules"`
+	// MachineConfig is the trusted machine file's config: section (#657):
+	// settings it defaults or locks. Absent when there is none.
+	MachineConfig *policy.ConfigLayer `json:"machineConfig,omitempty"`
 	// Source reports what each layer contributed, so "why can I not run this"
 	// has an answer that names the file to argue with.
 	Source policy.Source `json:"source"`

@@ -30,12 +30,24 @@ type Watcher struct {
 	modTime time.Time
 	size    int64
 	loaded  bool
+	// machine is the machine policy file's stamp at the last read (#657),
+	// "" when there was none.
+	machine string
 	// lastErr is remembered so a file that breaks mid-edit is reported once
 	// rather than on every request.
 	lastErr string
 
 	// OnError reports a settings file that stopped parsing. Optional.
 	OnError func(err error)
+}
+
+// reportLocked reports a load error once per distinct message. Called with
+// w.mu held.
+func (w *Watcher) reportLocked(err error) {
+	if w.OnError != nil && err.Error() != w.lastErr {
+		w.OnError(err)
+	}
+	w.lastErr = err.Error()
 }
 
 // NewWatcher returns a Watcher over the install's settings file. It reads
@@ -57,26 +69,40 @@ func (w *Watcher) Config() Config {
 }
 
 func (w *Watcher) refreshLocked() {
+	// The machine policy file is a second input (#657): a fleet changing a
+	// lock or a default must land the same way a user's own edit does.
+	ms := machineStamp()
 	fi, err := os.Stat(path(w.stateDir))
 	switch {
 	case os.IsNotExist(err):
-		// No file is the default configuration, exactly as Load treats it.
-		w.cfg, w.loaded, w.modTime, w.size = Defaults(), true, time.Time{}, 0
+		// No user file: the defaults, plus whatever the machine layer says.
+		if w.loaded && w.modTime.IsZero() && w.size == 0 && ms == w.machine {
+			return
+		}
+		cfg := Defaults()
+		if ms != "" {
+			c, err := Load(w.stateDir)
+			if err != nil {
+				w.reportLocked(err)
+				w.machine = ms
+				return
+			}
+			cfg = c
+		}
+		w.cfg, w.loaded, w.modTime, w.size, w.machine = cfg, true, time.Time{}, 0, ms
 		w.lastErr = ""
 		return
 	case err != nil:
 		return // unreadable right now; keep what we have
 	}
-	if w.loaded && fi.ModTime().Equal(w.modTime) && fi.Size() == w.size {
+	if w.loaded && fi.ModTime().Equal(w.modTime) && fi.Size() == w.size && ms == w.machine {
 		return
 	}
+	w.machine = ms
 
 	cfg, err := Load(w.stateDir)
 	if err != nil {
-		if w.OnError != nil && err.Error() != w.lastErr {
-			w.OnError(err)
-		}
-		w.lastErr = err.Error()
+		w.reportLocked(err)
 		// Record the stamp anyway so a broken file is not re-read and
 		// re-reported on every single request.
 		w.modTime, w.size = fi.ModTime(), fi.Size()

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/wslkit/skrog/internal/config"
 	"github.com/wslkit/skrog/internal/policy"
 	"github.com/wslkit/skrog/internal/provenance"
 	"github.com/wslkit/skrog/internal/provision"
@@ -93,8 +94,15 @@ func runPolicyShow(args []string) int {
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
 	}
+	// The machine file's settings section (#657), read through the same
+	// owner check as its rules.
+	var mcfg *policy.ConfigLayer
+	if c, err := policy.MachineConfig(); err == nil && (len(c.Locked) > 0 || len(c.Defaults) > 0) {
+		mcfg = &c
+	}
 	if *asJSON {
 		emitJSON(policyShowJSON{
+			MachineConfig:     mcfg,
 			Path:              policy.Path(dir),
 			Active:            !rules.Empty(),
 			Rules:             rules,
@@ -156,6 +164,12 @@ func runPolicyShow(args []string) int {
 		}
 		for _, line := range describe(src.Machine) {
 			fmt.Printf("  %s\n", line)
+		}
+		if mcfg != nil {
+			fmt.Printf("  settings: %d locked, %d defaulted (`skrog config` marks them)\n", len(mcfg.Locked), len(mcfg.Defaults))
+		}
+		if _, err := config.MachineLayer(); err != nil {
+			fmt.Printf("  settings: %v\n", err)
 		}
 	}
 	if src.MachinePath != "" {

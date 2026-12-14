@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Machine-wide policy (#386).
@@ -120,7 +122,30 @@ func LoadMachine() (Rules, error) {
 	if ok, _ := trustMachineFile(path); !ok {
 		return Rules{}, nil
 	}
-	return Parse(b)
+	r, _, err := parseMachine(b)
+	return r, err
+}
+
+// machineFile is the machine policy file's shape: the same rules as a
+// per-install policy.yaml, plus the config: section only this file may hold.
+type machineFile struct {
+	Rules  `yaml:",inline"`
+	Config *ConfigLayer `yaml:"config,omitempty"`
+}
+
+// parseMachine decodes a machine policy file, refusing unknown fields for the
+// reason Parse gives.
+func parseMachine(b []byte) (Rules, *ConfigLayer, error) {
+	var f machineFile
+	dec := yaml.NewDecoder(strings.NewReader(string(b)))
+	dec.KnownFields(true)
+	if err := dec.Decode(&f); err != nil {
+		if err.Error() == "EOF" {
+			return Rules{}, nil, nil
+		}
+		return Rules{}, nil, fmt.Errorf("policy: %w", err)
+	}
+	return f.Rules, f.Config, nil
 }
 
 // Provenance describes where the machine layer came from and whether it was
@@ -319,6 +344,33 @@ func LoadLayered(stateDir string) (Rules, Source, error) {
 	}
 
 	return Merge(machine, user), src, nil
+}
+
+// MachineConfig is the machine file's config: section (#657), or an empty
+// layer when there is no trusted machine file. It goes through LoadMachine, so
+// a file a standard user could have written is refused here exactly as it is
+// for the rules: an untrusted "lock" would be the user's own settings wearing
+// the administrator's authority.
+func MachineConfig() (ConfigLayer, error) {
+	path := MachinePath()
+	if path == "" {
+		return ConfigLayer{}, nil
+	}
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return ConfigLayer{}, nil
+	}
+	if err != nil {
+		return ConfigLayer{}, fmt.Errorf("policy: reading %s: %w", path, err)
+	}
+	if ok, _ := trustMachineFile(path); !ok {
+		return ConfigLayer{}, nil
+	}
+	_, cfg, err := parseMachine(b)
+	if err != nil || cfg == nil {
+		return ConfigLayer{}, err
+	}
+	return *cfg, nil
 }
 
 func fileExists(p string) bool {

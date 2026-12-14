@@ -152,6 +152,18 @@ type Rules struct {
 	DenyEngineSocket bool `yaml:"deny-engine-socket,omitempty" json:"denyEngineSocket,omitempty"`
 }
 
+// ConfigLayer is the machine file's `config:` section (#657). It is not a
+// rule about requests, so it is not part of Rules and plays no part in Merge
+// or Empty; only the machine file may carry it (see parseMachine), since a
+// user "locking" their own settings would mean nothing. Defaults apply to a key
+// the user has not set; Locked wins over whatever the user set, and `skrog
+// config set` refuses to change it. Values are spelled exactly as `skrog
+// config set` takes them, and internal/config validates them the same way.
+type ConfigLayer struct {
+	Defaults map[string]string `yaml:"defaults,omitempty" json:"defaults,omitempty"`
+	Locked   map[string]string `yaml:"locked,omitempty" json:"locked,omitempty"`
+}
+
 // Empty reports whether the rule set forbids nothing, so callers can skip the
 // work and say "no policy" rather than "policy that allows everything".
 func (r Rules) Empty() bool {
@@ -175,7 +187,17 @@ func Load(stateDir string) (Rules, error) {
 	if err != nil {
 		return Rules{}, fmt.Errorf("policy: reading %s: %w", Path(stateDir), err)
 	}
-	return Parse(b)
+	r, err := Parse(b)
+	if err != nil {
+		// Say why, rather than "field config not found": the section is
+		// real, just not here.
+		if _, cfg, merr := parseMachine(b); merr == nil && cfg != nil {
+			return Rules{}, fmt.Errorf("policy: %s: a config: section is read only from the machine policy file (%s); "+
+				"set your own values with `skrog config set`", Path(stateDir), MachinePath())
+		}
+		return Rules{}, err
+	}
+	return r, nil
 }
 
 // Parse decodes a rule set. Unknown fields are refused rather than ignored: a

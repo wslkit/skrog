@@ -11,6 +11,7 @@ import (
 
 	"github.com/wslkit/skrog/internal/config"
 	"github.com/wslkit/skrog/internal/engineconfig"
+	"github.com/wslkit/skrog/internal/policy"
 	"github.com/wslkit/skrog/internal/provision"
 	"github.com/wslkit/skrog/internal/supervise"
 	"github.com/wslkit/skrog/internal/wsl"
@@ -32,6 +33,10 @@ Skrog settings apply live: the supervisor re-reads this file when it changes,
 so nothing here needs a restart to take effect. Where "live" needs a
 qualifier, the setting below says so — settings that configure the engine
 itself land when the engine next starts, which `+"`skrog restart`"+` asks for.
+
+An administrator can default or lock settings for the whole machine in the
+machine policy file (docs/policy.md); `+"`skrog config`"+` marks those, and
+`+"`config set`"+` refuses to change a locked one.
 
 `)
 		helpRows(os.Stderr, [][2]string{
@@ -178,6 +183,22 @@ func listAllConfig(opts provision.Options, asJSON bool) int {
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
 	}
+	origins, err := config.Origins(opts.StateDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
+		return exitError
+	}
+	locked, machineDefaults := []string{}, []string{}
+	for k, o := range origins {
+		switch o {
+		case config.OriginLocked:
+			locked = append(locked, k)
+		case config.OriginMachineDefault:
+			machineDefaults = append(machineDefaults, k)
+		}
+	}
+	sort.Strings(locked)
+	sort.Strings(machineDefaults)
 	// autostart is reported as it is, not as a bare stored string: the
 	// recorded choice, or what is registered when nothing was recorded (#515).
 	as := readAutostart(opts.StateDir)
@@ -198,7 +219,7 @@ func listAllConfig(opts provision.Options, asJSON bool) int {
 	}
 
 	if asJSON {
-		return emitJSON(configListJSON{Settings: all, Engine: eng})
+		return emitJSON(configListJSON{Settings: all, Engine: eng, Locked: locked, MachineDefaults: machineDefaults})
 	}
 
 	keys := make([]string, 0, len(all))
@@ -211,7 +232,12 @@ func listAllConfig(opts provision.Options, asJSON bool) int {
 		if k == config.KeyAutostart {
 			v = as.Describe()
 		}
-		fmt.Printf("%s = %s\n", k, v)
+		switch origins[k] {
+		case config.OriginLocked, config.OriginMachineDefault:
+			fmt.Printf("%s = %s  (%s)\n", k, v, origins[k])
+		default:
+			fmt.Printf("%s = %s\n", k, v)
+		}
 	}
 	ekeys := make([]string, 0, len(eng))
 	for k := range eng {
@@ -251,6 +277,14 @@ func getConfig(opts provision.Options, key string) int {
 		return exitError
 	}
 	fmt.Println(v)
+	// Where it came from, when that is the machine policy (#657). On stderr,
+	// like the proxy note below, so a script still reads just the value.
+	if origins, err := config.Origins(opts.StateDir); err == nil {
+		switch origins[key] {
+		case config.OriginLocked, config.OriginMachineDefault:
+			fmt.Fprintf(os.Stderr, "  %s (%s)\n", origins[key], policy.MachinePath())
+		}
+	}
 	// What `system` means right now (#659). On stderr, so a script reading
 	// the value still gets exactly the value.
 	if key == config.KeyProxy && v == config.ProxySystem {
