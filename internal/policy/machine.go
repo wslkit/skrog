@@ -351,7 +351,54 @@ func LoadLayered(stateDir string) (Rules, Source, error) {
 // a file a standard user could have written is refused here exactly as it is
 // for the rules: an untrusted "lock" would be the user's own settings wearing
 // the administrator's authority.
+//
+// It merges two sources: that file and HKLM\Software\Policies\Skrog, where
+// Group Policy writes (#657). For the same key the registry wins, the way
+// other GPO-managed products behave, and a lock in either source beats a
+// default in the other. The registry needs no owner check -- only
+// administrators can write there -- and SKROG_MACHINE_POLICY_DIR does not
+// move it, so it is the stronger of the two.
 func MachineConfig() (ConfigLayer, error) {
+	file, err := machineFileConfig()
+	if err != nil {
+		return ConfigLayer{}, err
+	}
+	reg, err := readRegistryConfig()
+	if err != nil {
+		return ConfigLayer{}, err
+	}
+	for _, src := range []struct {
+		l    ConfigLayer
+		name string
+	}{{file, MachinePath()}, {reg, RegistrySource()}} {
+		for k := range src.l.Locked {
+			if _, both := src.l.Defaults[k]; both {
+				return ConfigLayer{}, fmt.Errorf("policy: %s: %s is both a default and locked; keep one", src.name, k)
+			}
+		}
+	}
+
+	out := ConfigLayer{Defaults: map[string]string{}, Locked: map[string]string{}, Sources: map[string]string{}}
+	put := func(dst map[string]string, from map[string]string, source string) {
+		for k, v := range from {
+			dst[k] = v
+			out.Sources[k] = source
+		}
+	}
+	put(out.Defaults, file.Defaults, MachinePath())
+	put(out.Defaults, reg.Defaults, RegistrySource())
+	put(out.Locked, file.Locked, MachinePath())
+	put(out.Locked, reg.Locked, RegistrySource())
+	// A lock beats a default from the other source; its Sources entry was
+	// written last, so it already names the lock.
+	for k := range out.Locked {
+		delete(out.Defaults, k)
+	}
+	return out, nil
+}
+
+// machineFileConfig is the machine FILE's config: section alone.
+func machineFileConfig() (ConfigLayer, error) {
 	path := MachinePath()
 	if path == "" {
 		return ConfigLayer{}, nil

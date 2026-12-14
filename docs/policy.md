@@ -641,11 +641,48 @@ one who sets out to.
 A `config:` section in your own `policy.yaml` is an error: locking your own
 settings would mean nothing. Use `skrog config set`.
 
+### Settings from the registry (Group Policy)
+
+The same defaults and locks can come from the registry, which is where Group
+Policy, Intune and similar tools write:
+
+```text
+HKEY_LOCAL_MACHINE\Software\Policies\Skrog\Config\Defaults
+HKEY_LOCAL_MACHINE\Software\Policies\Skrog\Config\Locked
+```
+
+Each value's name is a `skrog config` key and its data the value, as a string
+(`REG_SZ`; a `REG_DWORD` is read as its decimal):
+
+```powershell
+# elevated
+$k = 'HKLM:\Software\Policies\Skrog\Config\Locked'
+New-Item $k -Force | Out-Null
+New-ItemProperty $k -Name 'network.publish-scope' -Value 'loopback' -PropertyType String -Force
+New-ItemProperty $k -Name 'install.verify-signature' -Value 'on' -PropertyType String -Force
+```
+
+- Both sources may be used at once. For the same key **the registry wins**,
+  the way other Group Policy-managed products behave, and a lock in either
+  source beats a default in the other.
+- Only administrators can write below `HKLM\Software\Policies`, so this
+  source needs no owner check, and `SKROG_MACHINE_POLICY_DIR` does not move
+  it. It is the stronger of the two.
+- A refusal from `skrog config set` names the registry key or the file the
+  lock came from, and `skrog policy show` counts how many came from the
+  registry. The supervisor picks up registry changes live, as it does for the
+  file.
+- The same rules apply as for the file: an unknown key, a bad value, a key
+  under both `Defaults` and `Locked`, or a value that is not a string or a
+  number is an error.
+
+The admission rules above are still read from the file only.
+
 ### Not yet: ADMX
 
-There is no Group Policy template, so this is not manageable from `gpedit`
-alongside other products yet. The file is the deployable mechanism today, and
-the registry/ADMX route is tracked in
+There is no ADMX template yet, so the registry values above are set by a
+script or a Group Policy Preferences registry item rather than from
+`gpedit`'s Administrative Templates. Tracked in
 [#657](https://github.com/wslkit/skrog/issues/657).
 
 ## Scope today

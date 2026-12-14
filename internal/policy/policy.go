@@ -162,6 +162,10 @@ type Rules struct {
 type ConfigLayer struct {
 	Defaults map[string]string `yaml:"defaults,omitempty" json:"defaults,omitempty"`
 	Locked   map[string]string `yaml:"locked,omitempty" json:"locked,omitempty"`
+	// Sources names where each key's entry came from -- the machine file's
+	// path or the registry key -- so a refusal can say whom to ask. Filled by
+	// MachineConfig; never read from a file.
+	Sources map[string]string `yaml:"-" json:"sources,omitempty"`
 }
 
 // Empty reports whether the rule set forbids nothing, so callers can skip the

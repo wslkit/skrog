@@ -656,7 +656,7 @@ func Set(stateDir, key, value string) error {
 		return err
 	}
 	if lv, locked := m.Locked[key]; locked && lv != normalized {
-		return fmt.Errorf("%s is %w (%s) to %q; an administrator changes it there", key, ErrLocked, machinePath(), lv)
+		return fmt.Errorf("%s is %w (%s) to %q; an administrator changes it there", key, ErrLocked, m.Source(key), lv)
 	}
 	raw, err := loadUser(stateDir)
 	if err != nil {
