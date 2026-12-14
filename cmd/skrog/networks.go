@@ -55,8 +55,9 @@ func dockerNetworks(dialer pipeproxy.Dialer, log *slog.Logger) func(context.Cont
 
 // engineNetwork is the part of GET /networks the check reads.
 type engineNetwork struct {
-	Name string `json:"Name"`
-	IPAM struct {
+	Name   string `json:"Name"`
+	Driver string `json:"Driver"`
+	IPAM   struct {
 		Config []struct {
 			Subnet string `json:"Subnet"`
 		} `json:"Config"`
@@ -65,9 +66,16 @@ type engineNetwork struct {
 
 // networkSubnets keeps the IPv4 subnets; host, none and IPv6-only networks
 // have nothing to overlap.
+//
+// macvlan and ipvlan networks are left out too: they put containers on a
+// real network, so their subnet is that network's on purpose, and flagging
+// it as a clash with the route Windows has to it would be a false alarm.
 func networkSubnets(nets []engineNetwork) []doctor.DockerNetwork {
 	var out []doctor.DockerNetwork
 	for _, n := range nets {
+		if n.Driver == "macvlan" || n.Driver == "ipvlan" {
+			continue
+		}
 		for _, c := range n.IPAM.Config {
 			if ip, _, err := net.ParseCIDR(c.Subnet); err == nil && ip.To4() != nil {
 				out = append(out, doctor.DockerNetwork{Name: n.Name, Subnet: c.Subnet})

@@ -45,6 +45,10 @@ useful than saying where the real one is.
   temporary file, so the supervisor and a command writing at the same moment could
   overwrite each other's or fail with "being used by another process". Each write now
   has its own temporary file.
+- **`skrog doctor` no longer flags macvlan and ipvlan networks as subnet clashes**
+  (found in a code review). Those networks put containers on a real network, so their
+  subnet matches that network's route on purpose; the check from 0.16.0 warned about
+  them anyway.
 
 ## [0.16.3] — 2026-12-13
 
