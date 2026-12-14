@@ -84,6 +84,8 @@ var stateEntries = map[string]stateClass{
 	// The record of container-affecting API calls. Deleting a compliance
 	// record as a side effect of uninstalling would defeat it.
 	"audit.log": stateUserData,
+	// The snapshots and audit logs of removed named engines (target.Retire).
+	"kept-engines": stateUserData,
 	// The docker CLI bundle. It is on the user PATH and may serve other
 	// engines; `skrog cli uninstall` removes it and its PATH entry.
 	"bin": stateUserData,

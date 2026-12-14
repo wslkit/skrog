@@ -125,6 +125,13 @@ engine first if it was on this one), unregisters the distro, and deletes its sta
 directory. **Every image, container and volume in it goes.** The default engine and
 your remotes are never touched. `--yes` skips the prompt.
 
+Its snapshots and audit log are yours rather than the engine's, so they stay, as they
+do with `skrog uninstall`: they move to `kept-engines\<name>` in the state directory,
+out of the way of a new engine with the same name. `--purge` deletes them too. To use a
+kept snapshot again, create the engine, move the snapshot's `.tar` and `.json` into
+its `snapshots\` folder, and run `skrog snapshot restore` with that engine's
+`--state-dir`.
+
 ## A workspace file: `target:`
 
 `skrog.yaml` ([declarative install](declarative-install.md)) has a `target:` key that
@@ -184,6 +191,8 @@ default engine's or another engine's.
 
 `skrog uninstall` removes the default engine **and every named engine under the same state
 directory**, and its prompt lists them, so "removes everything Skrog created" stays true.
+Their snapshots and audit logs are kept in `kept-engines\` unless you pass `--purge`, like
+the default engine's.
 To remove one engine and keep the rest, use `skrog target remove <name>`. Running
 `skrog uninstall` against a named engine's own state directory is refused for that reason.
 

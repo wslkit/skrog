@@ -324,8 +324,9 @@ Uninstall lists what it kept. Files in the state directory that Skrog did not
 create are never deleted.
 
 Named engines (`+"`skrog target create`"+`) under the same state directory are
-removed too, and the prompt lists them. To remove just one, use
-`+"`skrog target remove <name>`"+`.
+removed too, and the prompt lists them. Their snapshots and audit logs are
+kept the same way, in kept-engines\, unless you pass --purge. To remove just
+one, use `+"`skrog target remove <name>`"+`.
 
 The distro to remove comes from the install manifest. With no manifest, an
 explicit --distro is removed as named; otherwise skrog-engine is removed only
@@ -397,7 +398,7 @@ flags:
 	defer stop()
 
 	for _, name := range namedEngines {
-		if code := targetRemove(ctx, baseDir, name, true); code != exitOK {
+		if code := targetRemove(ctx, baseDir, name, true, *purge); code != exitOK {
 			fmt.Fprintf(os.Stderr, "skrog: could not remove engine %q; the default engine was not uninstalled\n", name)
 			return code
 		}
@@ -535,6 +536,8 @@ func keptReason(name string) string {
 		return "the audit record"
 	case name == "bin":
 		return "the docker CLI (`skrog cli uninstall` removes it)"
+	case name == tgt.KeptEnginesDir:
+		return "snapshots and audit logs of removed named engines"
 	case name == "rootfs":
 		return "the engine download, kept by --keep-cache"
 	}

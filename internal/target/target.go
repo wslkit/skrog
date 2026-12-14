@@ -183,3 +183,35 @@ func CurrentName(dockerContext string, engines []string) string {
 	}
 	return ""
 }
+
+// KeptEnginesDir is the directory under the base state dir that holds what a
+// removed named engine left that is the user's rather than the engine's: its
+// snapshots and audit log, kept unless the removal was --purge. It sits
+// beside EnginesDir, not in it, so a removed engine does not go on being
+// listed as one.
+const KeptEnginesDir = "kept-engines"
+
+// Retire moves a removed engine's directory, which by now holds only what was
+// kept, to KeptEnginesDir under the same name, or the name and a number when
+// an earlier removal already kept one. It returns where the directory went.
+func Retire(baseStateDir, name string) (string, error) {
+	from := For(baseStateDir, name).StateDir
+	root := filepath.Join(baseStateDir, KeptEnginesDir)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return "", err
+	}
+	to := filepath.Join(root, name)
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(to); os.IsNotExist(err) {
+			break
+		}
+		if i > 1000 {
+			return "", fmt.Errorf("too many kept copies of %q in %s", name, root)
+		}
+		to = filepath.Join(root, fmt.Sprintf("%s-%d", name, i))
+	}
+	if err := os.Rename(from, to); err != nil {
+		return "", err
+	}
+	return to, nil
+}

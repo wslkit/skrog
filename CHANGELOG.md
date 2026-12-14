@@ -23,6 +23,14 @@ useful than saying where the real one is.
   registered there. Each case now gets its own message and recovery, and after a real
   failed import the manifest names the directory the printed command imports into.
 
+- **Removing a named engine no longer deletes its snapshots and audit log** (found in
+  a code review). `skrog uninstall` keeps both unless `--purge`, and its help says so,
+  but the named engines it removes along the way, and `skrog target remove`, deleted
+  the engine's whole directory. Both are now kept in `kept-engines\<name>` in the state
+  directory, outside the engines folder so the removed engine isn't listed. `skrog
+  target remove` gains `--purge` to delete them, and `skrog uninstall --purge` deletes
+  them as before.
+
 ## [0.16.3] — 2026-12-13
 
 A fix release with three security fixes from a code review. `allow-registries` now
