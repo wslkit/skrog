@@ -49,7 +49,9 @@ skrog config set wsl.networking-mode mirrored
 skrog wsl-config apply
 ```
 
-That writes these keys, and nothing else in the file moves:
+That writes these keys, and nothing else in the file moves, apart from older
+copies of the same three keys under `[experimental]` (where WSL read them
+before 2.0.9), which the diff shows being removed:
 
 ```ini
 # ~/.wslconfig
@@ -177,7 +179,8 @@ own bridge. A container can't reach the VPN host, every docker command still
 works, and nothing says why: "it works off the VPN".
 
 `skrog doctor` compares every docker network's subnet with Windows' routes and
-names each overlap:
+names each overlap. macvlan and ipvlan networks are skipped: they sit on a real
+network by design, so sharing its range is the point.
 
 ```
 [warn] docker networks vs. Windows routes: 2 docker network(s) overlap a network Windows routes to
