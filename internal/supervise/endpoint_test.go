@@ -183,7 +183,7 @@ func TestWriteEndpointLeavesNoTempFileWhenItGivesUp(t *testing.T) {
 	if err := supervise.WriteEndpoint(dir, supervise.Endpoint{Pipe: `\\.\pipe\y`}); err == nil {
 		t.Skip("this platform allows replacing an open file; nothing to assert")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "endpoint.json.tmp")); err == nil {
-		t.Error("endpoint.json.tmp left behind after the commit gave up")
+	if left := tempFiles(t, dir); len(left) > 0 {
+		t.Errorf("temp files left behind after the commit gave up: %v", left)
 	}
 }

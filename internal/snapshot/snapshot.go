@@ -123,6 +123,14 @@ func (m *Manager) Save(ctx context.Context, name, engineVersion string) (Meta, e
 		return Meta{}, fmt.Errorf("creating snapshots dir: %w", err)
 	}
 
+	// A save over this name that died with the previous archive set aside
+	// (below) left it as .prev: put it back before anything else.
+	if _, err := os.Stat(m.tar(name)); os.IsNotExist(err) {
+		if _, err := os.Stat(m.tar(name) + ".prev"); err == nil {
+			os.Rename(m.tar(name)+".prev", m.tar(name))
+		}
+	}
+
 	tmp := m.tar(name) + ".tmp"
 	os.Remove(tmp)
 	m.log().Info("exporting engine snapshot", "name", name, "distro", m.Distro)
@@ -136,8 +144,28 @@ func (m *Manager) Save(ctx context.Context, name, engineVersion string) (Meta, e
 		os.Remove(tmp)
 		return Meta{}, err
 	}
+	// Saving over an existing name: keep the old archive aside until the new
+	// one's sidecar is written. Replacing it first meant a failed sidecar
+	// write lost both, the old archive overwritten and the new one discarded,
+	// leaving a sidecar that described a file no longer there.
+	prev := m.tar(name) + ".prev"
+	hadPrev := false
+	if _, err := os.Stat(m.tar(name)); err == nil {
+		os.Remove(prev)
+		if err := os.Rename(m.tar(name), prev); err != nil {
+			os.Remove(tmp)
+			return Meta{}, fmt.Errorf("setting the previous %q aside: %w", name, err)
+		}
+		hadPrev = true
+	}
+	putBack := func() {
+		if hadPrev {
+			os.Rename(prev, m.tar(name))
+		}
+	}
 	if err := os.Rename(tmp, m.tar(name)); err != nil {
 		os.Remove(tmp)
+		putBack()
 		return Meta{}, err
 	}
 
@@ -160,7 +188,15 @@ func (m *Manager) Save(ctx context.Context, name, engineVersion string) (Meta, e
 		// export, which is a common reason to be snapshotting a nearly-full
 		// disk in the first place, so this is not a corner.
 		os.Remove(m.tar(name))
+		os.Remove(m.meta(name) + ".tmp")
+		putBack()
+		if hadPrev {
+			return Meta{}, fmt.Errorf("recording the snapshot failed, so its archive was discarded and the previous %q is unchanged: %w", name, err)
+		}
 		return Meta{}, fmt.Errorf("recording the snapshot failed, so its archive was discarded: %w", err)
+	}
+	if hadPrev {
+		os.Remove(prev)
 	}
 	return meta, nil
 }
@@ -299,6 +335,7 @@ func (m *Manager) Delete(name string) error {
 		return fmt.Errorf("no such snapshot %q", name)
 	}
 	os.Remove(m.tar(name))
+	os.Remove(m.tar(name) + ".prev")
 	return os.Remove(m.meta(name))
 }
 

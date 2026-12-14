@@ -3,6 +3,7 @@ package supervise
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -33,12 +34,27 @@ const (
 //
 // A commit that never lands removes its temp file rather than leaving it in the
 // state directory a support bundle collects, where it looks like state.
+//
+// The temp file's name is unique to this call. A fixed path+".tmp" was shared
+// by every writer of the same file: two of them (the supervisor and a CLI
+// command both writing the desired state, say) truncated and renamed each
+// other's temp file, so one wrote the other's body or failed to find its own.
+// The name stays <file>.<digits>.tmp, which uninstall still classifies as
+// that file's.
 func commit(path string, body []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, body, 0o644); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	var err error
+	tmp := f.Name()
+	_, err = f.Write(body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
 	for attempt := 0; ; attempt++ {
 		if err = os.Rename(tmp, path); err == nil {
 			return nil

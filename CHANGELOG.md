@@ -35,6 +35,16 @@ useful than saying where the real one is.
   The combination now exits with a usage error before anything runs, and the help says
   `--until` covers containers, images and the build cache. Scheduled prunes never
   touch volumes and are unaffected.
+- **Saving a snapshot over an existing name no longer risks losing both** (found in a
+  code review). The old archive was replaced before the new one's record was written,
+  so if that write failed (a full disk, typically), the new archive was discarded and
+  the old one was already gone. The old archive is now set aside until the new record
+  is written, and put back if it isn't.
+- **Two writers of the same supervisor state file no longer collide** (found in a code
+  review). Every write of a file such as the desired state went through one fixed
+  temporary file, so the supervisor and a command writing at the same moment could
+  overwrite each other's or fail with "being used by another process". Each write now
+  has its own temporary file.
 
 ## [0.16.3] — 2026-12-13
 
