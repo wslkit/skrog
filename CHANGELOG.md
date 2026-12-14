@@ -40,6 +40,12 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`skrog uninstall` no longer waits forever on a hung WSL.** Each step that waits on
+  WSL or docker had no time limit, so a wedged WSL service left the uninstall hanging
+  with nothing on screen. The acceptance suite's cleanup sat in one for 37 minutes. Each
+  step now gives up after 2 minutes (5 for removing a distro, which deletes its disk)
+  and says to run `wsl --shutdown` and uninstall again, which is safe to repeat. A stuck
+  `wsl-integrate` distro is a warning, since it belongs to you, not the engine.
 - **A hung WSL can no longer freeze the supervisor while it starts the engine** (found
   in a code review). 0.16.3 put time limits on stopping the engine and on the check for
   running containers; starting it still ran `wsl.exe` with no limit while holding the
