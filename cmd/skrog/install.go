@@ -370,7 +370,16 @@ flags:
 	// removed, if the distro is only a guess by name that is not this state
 	// dir's (#610). Uninstall enforces it again, but by then the named
 	// engines, autostart entry and context would already be gone.
-	resolved, err := p.UninstallTarget(context.Background(), opts)
+	var (
+		resolved provision.UninstallTarget
+		err      error
+	)
+	if uninstallStep(context.Background(), uninstallStepTimeout, func(ctx context.Context) {
+		resolved, err = p.UninstallTarget(ctx, opts)
+	}) {
+		wedgedWSLHelp("listing the WSL distros", uninstallStepTimeout)
+		return exitError
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitUsage
@@ -398,7 +407,14 @@ flags:
 	defer stop()
 
 	for _, name := range namedEngines {
-		if code := targetRemove(ctx, baseDir, name, true, *purge); code != exitOK {
+		code := exitOK
+		if uninstallStep(ctx, uninstallDistroTimeout, func(ctx context.Context) {
+			code = targetRemove(ctx, baseDir, name, true, *purge)
+		}) {
+			wedgedWSLHelp(fmt.Sprintf("removing engine %q", name), uninstallDistroTimeout)
+			return exitError
+		}
+		if code != exitOK {
 			fmt.Fprintf(os.Stderr, "skrog: could not remove engine %q; the default engine was not uninstalled\n", name)
 			return code
 		}
@@ -444,7 +460,15 @@ flags:
 
 	// Unwire every distro wsl-integrate touched: "nothing else on the system
 	// was modified" must include profile scripts in the user's own distros.
-	(&integrate.Manager{WSL: &wsl.Local{}, StateDir: opts.StateDir, Logger: log}).RemoveAll(ctx)
+	//
+	// Bounded, and a timeout here is a warning: these are the user's own
+	// distros, and a wedged one must not keep Skrog's engine installed.
+	if uninstallStep(ctx, uninstallStepTimeout, func(ctx context.Context) {
+		(&integrate.Manager{WSL: &wsl.Local{}, StateDir: opts.StateDir, Logger: log}).RemoveAll(ctx)
+	}) {
+		log.Warn("unwiring wsl-integrate distros did not finish in time; profile scripts may remain",
+			"timeout", uninstallStepTimeout)
+	}
 
 	// Remove the context before the distro: leaving a context pointed at a
 	// pipe nobody serves would make every later docker command fail, which is
@@ -456,8 +480,11 @@ flags:
 	// the second was uninstalled, and the symptom (`context "skrog": context
 	// not found`) looked like Skrog was broken rather than like a cleanup
 	// that reached too far (#217). So: only if it is still ours.
+	// docker.exe has no deadline either.
+	cctx, ccancel := context.WithTimeout(ctx, uninstallStepTimeout)
+	defer ccancel()
 	mgr := &dockerctx.Manager{}
-	switch ours, why := contextIsOurs(ctx, mgr, ownManifest, optsWithResolvedStateDir(opts).StateDir); {
+	switch ours, why := contextIsOurs(cctx, mgr, ownManifest, optsWithResolvedStateDir(opts).StateDir); {
 	case !ours:
 		log.Info("leaving the `skrog` docker context alone", "reason", why)
 
@@ -465,7 +492,7 @@ flags:
 		// This install took the context over from another one. Hand it back
 		// instead of deleting it: that install is still running, and its
 		// docker commands go through this exact context.
-		if err := mgr.Ensure(ctx, ownManifest.DockerContextPrevious); err != nil {
+		if err := mgr.Ensure(cctx, ownManifest.DockerContextPrevious); err != nil {
 			log.Warn("could not restore the docker context", "error", err,
 				"to", ownManifest.DockerContextPrevious)
 		} else {
@@ -474,7 +501,7 @@ flags:
 		}
 
 	default:
-		if err := mgr.Remove(ctx, ""); err != nil {
+		if err := mgr.Remove(cctx, ""); err != nil {
 			var noCLI *dockerctx.ErrNoDockerCLI
 			if errors.As(err, &noCLI) {
 				log.Debug("no docker CLI, nothing to unwire", "reason", err)
@@ -484,8 +511,15 @@ flags:
 		}
 	}
 
-	if err := p.Uninstall(ctx, opts); err != nil {
-		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
+	var uerr error
+	if uninstallStep(ctx, uninstallDistroTimeout, func(ctx context.Context) {
+		uerr = p.Uninstall(ctx, opts)
+	}) {
+		wedgedWSLHelp(fmt.Sprintf("removing the %s distro", target), uninstallDistroTimeout)
+		return exitError
+	}
+	if uerr != nil {
+		fmt.Fprintf(os.Stderr, "skrog: %v\n", uerr)
 		return exitError
 	}
 

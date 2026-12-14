@@ -329,6 +329,10 @@ Uninstall lists anything it kept. It never deletes a file it didn't create.
 `--keep-cache` keeps the engine image download (about 100 MB per version), so a
 reinstall doesn't fetch it again.
 
+If WSL stops responding, uninstall doesn't wait forever: a step that waits on WSL
+gives up after a few minutes and says so. Run `wsl --shutdown` (or restart the
+WSL service) and `skrog uninstall` again; it is safe to run more than once.
+
 Then remove `skrog.exe` the way it arrived: delete the folder from step 1, or
 `winget uninstall wslkit.skrog`, or `scoop uninstall skrog`.
 
