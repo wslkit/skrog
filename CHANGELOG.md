@@ -49,6 +49,12 @@ useful than saying where the real one is.
   (found in a code review). Those networks put containers on a real network, so their
   subnet matches that network's route on purpose; the check from 0.16.0 warned about
   them anyway.
+- **`wsl.networking-mode` removes older `[experimental]` copies of its keys** (found in
+  a code review). Before WSL 2.0.9, `networkingMode`, `dnsTunneling` and `autoProxy`
+  were `[experimental]` keys, and a `.wslconfig` edited by hand then kept those lines
+  after `skrog wsl-config apply` wrote the `[wsl2]` ones, so the file held two copies
+  that could disagree. The diff now shows the old copies going, as it already did for
+  `autoMemoryReclaim`.
 
 ## [0.16.3] — 2026-12-13
 

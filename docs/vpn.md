@@ -49,7 +49,9 @@ skrog config set wsl.networking-mode mirrored
 skrog wsl-config apply
 ```
 
-That writes these keys, and nothing else in the file moves:
+That writes these keys, and nothing else in the file moves, apart from older
+copies of the same three keys under `[experimental]` (where WSL read them
+before 2.0.9), which the diff shows being removed:
 
 ```ini
 # ~/.wslconfig

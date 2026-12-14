@@ -486,3 +486,44 @@ func TestKeepsDistrosAlive(t *testing.T) {
 		}
 	}
 }
+
+// Before WSL 2.0.9 the networking keys lived under [experimental]. A file
+// edited by hand then kept those lines after Skrog wrote the [wsl2] ones, so
+// it held two copies that disagreed. The preset now removes the old copies,
+// and leaves every other [experimental] key alone.
+func TestNetworkingPresetRemovesPre209ExperimentalCopies(t *testing.T) {
+	p := write(t, "[wsl2]\nnetworkingMode=mirrored\n\n[experimental]\nnetworkingMode=nat\ndnsTunneling=false\nsparseVhd=true\n")
+	f := load(t, p)
+	desired := wslconfig.NetworkingPreset(wslconfig.NetworkingMirrored)
+	plan := f.Plan(desired)
+	stale := map[string]bool{}
+	for _, c := range plan {
+		if c.StaleSection == wslconfig.SectionExperimental {
+			stale[c.Key] = true
+			if s := c.String(); !strings.Contains(s, "pre-2.0.9") {
+				t.Errorf("the diff does not say why the [experimental] copy goes:\n%s", s)
+			}
+		}
+	}
+	if !stale[wslconfig.KeyNetworkingMode] || !stale[wslconfig.KeyDNSTunneling] {
+		t.Fatalf("plan = %+v, want both [experimental] copies removed", plan)
+	}
+	if err := f.Apply(plan); err != nil {
+		t.Fatal(err)
+	}
+	g := load(t, p)
+	for _, k := range []string{wslconfig.KeyNetworkingMode, wslconfig.KeyDNSTunneling, wslconfig.KeyAutoProxy} {
+		if _, ok := g.GetIn(wslconfig.SectionExperimental, k); ok {
+			t.Errorf("%s is still under [experimental]", k)
+		}
+		if v, _ := g.Get(k); !strings.EqualFold(v, desired[k]) {
+			t.Errorf("[wsl2] %s = %q, want %q", k, v, desired[k])
+		}
+	}
+	if v, ok := g.GetIn(wslconfig.SectionExperimental, "sparseVhd"); !ok || v != "true" {
+		t.Error("an unrelated [experimental] key was touched")
+	}
+	if again := g.Plan(desired); len(again) != 0 {
+		t.Errorf("second plan = %+v, want empty", again)
+	}
+}

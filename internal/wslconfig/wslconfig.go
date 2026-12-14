@@ -48,14 +48,34 @@ func SectionOf(key string) string {
 	return Section
 }
 
-// staleSection is where an earlier Skrog wrote a key WSL does not read there,
-// or "" when the key was always written to the right place. Plan moves such a
-// line rather than leaving a dead one behind.
+// staleSection is where an older copy of a key may sit that the line Skrog
+// writes supersedes, or "" when there is none. Plan removes such a line
+// rather than leaving two copies that disagree.
+//
+//   - autoMemoryReclaim: earlier Skrog releases wrote it under [wsl2], where
+//     WSL ignores it (#550).
+//   - the networking keys: before WSL 2.0.9 they were [experimental] keys,
+//     and files edited by hand then still carry them there. Skrog writes them
+//     under [wsl2] (only on 2.0.9 or later), so an old copy left behind can
+//     only contradict the new line.
 func staleSection(key string) string {
-	if strings.EqualFold(key, KeyAutoMemoryReclaim) {
+	switch {
+	case strings.EqualFold(key, KeyAutoMemoryReclaim):
 		return Section
+	case strings.EqualFold(key, KeyNetworkingMode),
+		strings.EqualFold(key, KeyDNSTunneling),
+		strings.EqualFold(key, KeyAutoProxy):
+		return SectionExperimental
 	}
 	return ""
+}
+
+// staleWhy says, in the diff, why a stale copy goes.
+func staleWhy(section string) string {
+	if section == SectionExperimental {
+		return "the pre-2.0.9 place; the [wsl2] line replaces it"
+	}
+	return "where WSL ignores it"
 }
 
 // Keys are the settings Skrog manages, in the order a diff shows them.
@@ -300,7 +320,7 @@ func (c Change) String() string {
 	}
 	var b strings.Builder
 	if c.StaleSection != "" {
-		fmt.Fprintf(&b, "- %s=%s  (under [%s], where WSL ignores it)\n", c.Key, c.Stale, c.StaleSection)
+		fmt.Fprintf(&b, "- %s=%s  (under [%s], %s)\n", c.Key, c.Stale, c.StaleSection, staleWhy(c.StaleSection))
 	}
 	if c.Added {
 		fmt.Fprintf(&b, "+ %s=%s%s", c.Key, c.New, where)
