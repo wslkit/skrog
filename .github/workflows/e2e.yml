@@ -109,6 +109,8 @@ jobs:
 
       - name: environment
         shell: pwsh
+        # wsl.exe can hang on a hosted runner; never let it eat the job.
+        timeout-minutes: 5
         run: |
           wsl --version
           # A missing docker CLI makes the suite skip rather than fail, which
@@ -161,9 +163,22 @@ jobs:
       - name: leftovers
         if: always()
         shell: pwsh
+        # Diagnostic only: it must never change the job's result, and it must
+        # never hang it. A wedged WSL (`wsl --shutdown` timing out in the
+        # suite) makes every later wsl.exe call block forever; this step used
+        # to sit there until the 60-minute job limit.
+        timeout-minutes: 3
+        continue-on-error: true
         run: |
           # The suite cleans up after itself; a failure can leave a distro
           # behind. Print what is registered so a red run says whether the
           # runner was left dirty.
-          wsl --list --verbose
+          $out = Join-Path $env:RUNNER_TEMP 'wsl-list.txt'
+          $p = Start-Process wsl.exe -ArgumentList '--list', '--verbose' -NoNewWindow -PassThru -RedirectStandardOutput $out
+          if ($p.WaitForExit(60000)) {
+            Get-Content $out
+          } else {
+            "wsl --list did not answer within 60s: WSL is wedged on this runner, so what is left registered is unknown"
+            try { $p.Kill() } catch {}
+          }
           exit 0
