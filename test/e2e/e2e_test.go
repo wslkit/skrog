@@ -107,6 +107,7 @@ func TestAcceptance(t *testing.T) {
 		{"StartProxy", stageProxy},
 		{"StatusNamesTheServedEndpoint", stageStatusEndpoint},
 		{"DoctorReportsHealthy", stageDoctor},
+		{"DoctorBundleCollectsAndRedacts", stageDoctorBundle},
 		{"RunnerCheckReports", stageRunnerCheck},
 		{"DeclarativeExportAndConverge", stageDeclarative},
 		{"EngineLockReflectsInstall", stageLock},
@@ -1254,6 +1255,49 @@ func stagePrewarm(t *testing.T, s *state) {
 		t.Fatalf("prewarm result unexpected: %+v", res)
 	}
 	t.Logf("prewarm pulled %d pinned images through the suite's engine", res.Pulled)
+}
+
+// stageDoctorBundle runs `skrog doctor --bundle` against the live install
+// (#658): every item is collected from a real engine, and the runner's user
+// name, which is in the state directory's path, appears nowhere in the zip.
+func stageDoctorBundle(t *testing.T, s *state) {
+	out := filepath.Join(s.workDir, "diag.zip")
+	o, err := run(t, 5*time.Minute, s.skrog, "doctor", "--bundle", "--state-dir", s.stateDir, out)
+	must(t, o, err, "skrog doctor --bundle")
+
+	zr, err := zip.OpenReader(out)
+	if err != nil {
+		t.Fatalf("opening the bundle: %v", err)
+	}
+	defer zr.Close()
+	files := map[string]string{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		files[f.Name] = string(b)
+	}
+
+	for _, name := range []string{"manifest.txt", "doctor.json", "doctor.md", "version.json",
+		"status.json", "config.txt", "policy.txt", "logs/supervisor.log", "logs/dockerd.log"} {
+		if strings.TrimSpace(files[name]) == "" {
+			t.Errorf("bundle has no %s\nmanifest:\n%s", name, files["manifest.txt"])
+		}
+	}
+	if m := files["manifest.txt"]; strings.Contains(m, "Could not be collected") {
+		t.Logf("the bundle could not collect everything:\n%s", m)
+	}
+	if user := os.Getenv("USERNAME"); len(user) >= 3 {
+		for name, body := range files {
+			if strings.Contains(strings.ToLower(body), strings.ToLower(user)) {
+				t.Errorf("%s holds the user name %q", name, user)
+			}
+		}
+	}
+	t.Logf("bundle: %d files", len(files))
 }
 
 // stageRunnerCheck proves `skrog runner check` (#150) evaluates the machine

@@ -26,8 +26,9 @@ Whatever you have. These help most:
 - a reproduction, even a rough one
 
 `skrog doctor --report` produces a Markdown summary of the machine's state
-that is useful to paste in. **Read it before you send it** — it names your
-distro, paths and versions.
+that is useful to paste in, and `skrog doctor --bundle` a zip with logs and
+settings as well. Both mask secrets and your Windows user name, but **read them
+before you send them**: they name your distro, versions and settings.
 
 ### What to expect
 

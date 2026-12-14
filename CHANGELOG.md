@@ -12,6 +12,24 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Added
+
+- **`skrog doctor --bundle` writes one redacted zip for a bug report** (#658). A good
+  report used to need half a dozen commands. The bundle holds `doctor`, `version`,
+  `status --stats`, `config` and `policy show` output, the last 1000 lines of the
+  supervisor, engine and watchdog logs, `.wslconfig` and `wsl --version`, plus a
+  `manifest.txt` saying what is inside, what couldn't be collected and what was masked.
+  It is written locally and uploaded nowhere. Passwords in proxy URLs, token-shaped
+  values, fields named like secrets, private keys and the Windows user name in paths
+  are replaced with `****` (`--keep-paths` keeps the user name). The audit log, docker's
+  `config.json` and TLS keys are never read.
+
+### Changed
+
+- **`skrog doctor --report` masks secrets and your Windows user name** (#658), with the
+  same redaction as the bundle, since it is pasted into public issues. `--keep-paths`
+  keeps the user name.
+
 ### Fixed
 
 - **A hung WSL can no longer freeze the supervisor while it starts the engine** (found

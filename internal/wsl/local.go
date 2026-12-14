@@ -69,6 +69,12 @@ var versionRe = regexp.MustCompile(`(\d+\.\d+\.\d+(?:\.\d+)?)`)
 // defaultVersionRe matches the trailing digit of the default-version line.
 var defaultVersionRe = regexp.MustCompile(`:\s*(\d)\s*$`)
 
+// VersionText is `wsl --version` as printed, decoded: WSL, kernel, WSLg,
+// MSRDC, Direct3D, DXCore and Windows versions, for a bug report (#658).
+func (l *Local) VersionText(ctx context.Context) (string, error) {
+	return l.run(ctx, "--version")
+}
+
 // Status reports WSL availability. A missing wsl.exe is reported as
 // not-installed rather than as an error: the caller's job is to print
 // enable-and-reboot instructions, not to crash (PLAN §05 preflight).
