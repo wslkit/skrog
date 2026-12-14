@@ -678,12 +678,43 @@ New-ItemProperty $k -Name 'install.verify-signature' -Value 'on' -PropertyType S
 
 The admission rules above are still read from the file only.
 
-### Not yet: ADMX
+### The Group Policy template (ADMX)
 
-There is no ADMX template yet, so the registry values above are set by a
-script or a Group Policy Preferences registry item rather than from
-`gpedit`'s Administrative Templates. Tracked in
-[#657](https://github.com/wslkit/skrog/issues/657).
+[`admx/`](https://github.com/wslkit/skrog/tree/main/admx) holds
+`skrog.admx` and `en-US/skrog.adml`, an Administrative Template that writes
+exactly the registry values above. It appears as **Computer Configuration >
+Administrative Templates > Skrog**, with two folders: **Locked settings** and
+**Default settings**. Each has one policy per setting. Enabled writes the value
+you choose; Disabled or Not Configured removes it, which hands the setting back
+to the user (or to the built-in default).
+
+To use it, take the two files from the release tag you deploy, so the template
+matches the binaries:
+
+- **A domain:** copy `skrog.admx` to the Central Store,
+  `\\<domain>\SYSVOL\<domain>\Policies\PolicyDefinitions\`, and
+  `skrog.adml` to its `en-US\` subfolder. Group Policy Management Editor then
+  shows the Skrog folder in every GPO.
+- **One machine** (`gpedit.msc`): copy them to `%WINDIR%\PolicyDefinitions\`
+  and `%WINDIR%\PolicyDefinitions\en-US\`, elevated.
+- **Intune:** import `skrog.admx` and `skrog.adml` as an imported
+  Administrative Template (Devices > Configuration > Import ADMX), then create
+  a profile from it.
+
+The template offers the settings a fleet is most likely to pin: network
+reach (`network.publish-scope`), proxy and certificate trust, image signature
+verification, audit logging, idle stop, emulation, GPU and GUI access, disk
+warnings and automatic pruning. Every other `skrog config` key can still be
+set through the registry directly, as above. A test
+(`internal/config/admx_test.go`) checks every policy in the template against
+the values `skrog config set` accepts, so the template cannot offer a value the
+machine layer would refuse.
+
+How far this is tested, plainly: the template is well-formed, every string
+and presentation it references exists, and the test above checks what it
+writes. It has not yet been loaded into `gpedit.msc` or tried against a real
+domain. If it misbehaves in either, please open an issue; the registry values
+above work without it.
 
 ## Scope today
 

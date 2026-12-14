@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Skrog machine settings for Group Policy (#657); see docs/policy.md. Edited by
+     hand: internal/config/admx_test.go checks every policy against the settings
+     skrog accepts, so a new setting needs no change here unless it should be offered.
+     Each policy writes one value under HKLM\Software\Policies\Skrog\Config\Locked
+     or ...\Config\Defaults, named after the skrog config key it sets. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="skrog" namespace="WslKit.Policies.Skrog" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Skrog_0_17" displayName="$(string.SUPPORTED_Skrog_0_17)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Skrog" displayName="$(string.Skrog)" />
+    <category name="Locked" displayName="$(string.Locked)"><parentCategory ref="Skrog" /></category>
+    <category name="Defaults" displayName="$(string.Defaults)"><parentCategory ref="Skrog" /></category>
+  </categories>
+  <policies>
+    <policy name="Locked_network_publish_scope" class="Machine" displayName="$(string.Locked_network_publish_scope)" explainText="$(string.Locked_network_publish_scope_Explain)" presentation="$(presentation.Locked_network_publish_scope)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="network.publish-scope" required="true">
+          <item displayName="$(string.Choice_Loopback)"><value><string>loopback</string></value></item>
+          <item displayName="$(string.Choice_Lan)"><value><string>lan</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Locked_install_verify_signature" class="Machine" displayName="$(string.Locked_install_verify_signature)" explainText="$(string.Locked_install_verify_signature_Explain)" presentation="$(presentation.Locked_install_verify_signature)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="install.verify-signature" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Locked_audit" class="Machine" displayName="$(string.Locked_audit)" explainText="$(string.Locked_audit_Explain)" presentation="$(presentation.Locked_audit)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="audit" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Locked_audit_eventlog" class="Machine" displayName="$(string.Locked_audit_eventlog)" explainText="$(string.Locked_audit_eventlog_Explain)" presentation="$(presentation.Locked_audit_eventlog)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="audit.eventlog" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Locked_network_proxy" class="Machine" displayName="$(string.Locked_network_proxy)" explainText="$(string.Locked_network_proxy_Explain)" presentation="$(presentation.Locked_network_proxy)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="network.proxy" required="true" />
+      </elements>
+    </policy>
+    <policy name="Locked_network_no_proxy" class="Machine" displayName="$(string.Locked_network_no_proxy)" explainText="$(string.Locked_network_no_proxy_Explain)" presentation="$(presentation.Locked_network_no_proxy)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="network.no-proxy" required="true" />
+      </elements>
+    </policy>
+    <policy name="Locked_network_import_host_cas" class="Machine" displayName="$(string.Locked_network_import_host_cas)" explainText="$(string.Locked_network_import_host_cas_Explain)" presentation="$(presentation.Locked_network_import_host_cas)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="network.import-host-cas" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Locked_idle_timeout" class="Machine" displayName="$(string.Locked_idle_timeout)" explainText="$(string.Locked_idle_timeout_Explain)" presentation="$(presentation.Locked_idle_timeout)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="idle-timeout" required="true" />
+      </elements>
+    </policy>
+    <policy name="Locked_emulation_platforms" class="Machine" displayName="$(string.Locked_emulation_platforms)" explainText="$(string.Locked_emulation_platforms_Explain)" presentation="$(presentation.Locked_emulation_platforms)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="emulation.platforms" required="true" />
+      </elements>
+    </policy>
+    <policy name="Locked_gpu" class="Machine" displayName="$(string.Locked_gpu)" explainText="$(string.Locked_gpu_Explain)" presentation="$(presentation.Locked_gpu)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="gpu" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Locked_gpu_vendor" class="Machine" displayName="$(string.Locked_gpu_vendor)" explainText="$(string.Locked_gpu_vendor_Explain)" presentation="$(presentation.Locked_gpu_vendor)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="gpu.vendor" required="true">
+          <item displayName="$(string.Choice_Nvidia)"><value><string>nvidia</string></value></item>
+          <item displayName="$(string.Choice_Amd)"><value><string>amd</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Locked_gui" class="Machine" displayName="$(string.Locked_gui)" explainText="$(string.Locked_gui_Explain)" presentation="$(presentation.Locked_gui)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="gui" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Locked_disk_warn_below" class="Machine" displayName="$(string.Locked_disk_warn_below)" explainText="$(string.Locked_disk_warn_below_Explain)" presentation="$(presentation.Locked_disk_warn_below)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="disk.warn-below" required="true" />
+      </elements>
+    </policy>
+    <policy name="Locked_prune_every" class="Machine" displayName="$(string.Locked_prune_every)" explainText="$(string.Locked_prune_every_Explain)" presentation="$(presentation.Locked_prune_every)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="prune.every" required="true" />
+      </elements>
+    </policy>
+    <policy name="Locked_prune_keep_since" class="Machine" displayName="$(string.Locked_prune_keep_since)" explainText="$(string.Locked_prune_keep_since_Explain)" presentation="$(presentation.Locked_prune_keep_since)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="prune.keep-since" required="true" />
+      </elements>
+    </policy>
+    <policy name="Locked_prune_build_cache" class="Machine" displayName="$(string.Locked_prune_build_cache)" explainText="$(string.Locked_prune_build_cache_Explain)" presentation="$(presentation.Locked_prune_build_cache)" key="Software\Policies\Skrog\Config\Locked">
+      <parentCategory ref="Locked" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="prune.build-cache" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_network_publish_scope" class="Machine" displayName="$(string.Defaults_network_publish_scope)" explainText="$(string.Defaults_network_publish_scope_Explain)" presentation="$(presentation.Defaults_network_publish_scope)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="network.publish-scope" required="true">
+          <item displayName="$(string.Choice_Loopback)"><value><string>loopback</string></value></item>
+          <item displayName="$(string.Choice_Lan)"><value><string>lan</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_install_verify_signature" class="Machine" displayName="$(string.Defaults_install_verify_signature)" explainText="$(string.Defaults_install_verify_signature_Explain)" presentation="$(presentation.Defaults_install_verify_signature)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="install.verify-signature" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_audit" class="Machine" displayName="$(string.Defaults_audit)" explainText="$(string.Defaults_audit_Explain)" presentation="$(presentation.Defaults_audit)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="audit" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_audit_eventlog" class="Machine" displayName="$(string.Defaults_audit_eventlog)" explainText="$(string.Defaults_audit_eventlog_Explain)" presentation="$(presentation.Defaults_audit_eventlog)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="audit.eventlog" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_network_proxy" class="Machine" displayName="$(string.Defaults_network_proxy)" explainText="$(string.Defaults_network_proxy_Explain)" presentation="$(presentation.Defaults_network_proxy)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="network.proxy" required="true" />
+      </elements>
+    </policy>
+    <policy name="Defaults_network_no_proxy" class="Machine" displayName="$(string.Defaults_network_no_proxy)" explainText="$(string.Defaults_network_no_proxy_Explain)" presentation="$(presentation.Defaults_network_no_proxy)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="network.no-proxy" required="true" />
+      </elements>
+    </policy>
+    <policy name="Defaults_network_import_host_cas" class="Machine" displayName="$(string.Defaults_network_import_host_cas)" explainText="$(string.Defaults_network_import_host_cas_Explain)" presentation="$(presentation.Defaults_network_import_host_cas)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="network.import-host-cas" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_idle_timeout" class="Machine" displayName="$(string.Defaults_idle_timeout)" explainText="$(string.Defaults_idle_timeout_Explain)" presentation="$(presentation.Defaults_idle_timeout)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="idle-timeout" required="true" />
+      </elements>
+    </policy>
+    <policy name="Defaults_emulation_platforms" class="Machine" displayName="$(string.Defaults_emulation_platforms)" explainText="$(string.Defaults_emulation_platforms_Explain)" presentation="$(presentation.Defaults_emulation_platforms)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="emulation.platforms" required="true" />
+      </elements>
+    </policy>
+    <policy name="Defaults_gpu" class="Machine" displayName="$(string.Defaults_gpu)" explainText="$(string.Defaults_gpu_Explain)" presentation="$(presentation.Defaults_gpu)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="gpu" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_gpu_vendor" class="Machine" displayName="$(string.Defaults_gpu_vendor)" explainText="$(string.Defaults_gpu_vendor_Explain)" presentation="$(presentation.Defaults_gpu_vendor)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="gpu.vendor" required="true">
+          <item displayName="$(string.Choice_Nvidia)"><value><string>nvidia</string></value></item>
+          <item displayName="$(string.Choice_Amd)"><value><string>amd</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_gui" class="Machine" displayName="$(string.Defaults_gui)" explainText="$(string.Defaults_gui_Explain)" presentation="$(presentation.Defaults_gui)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="gui" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Defaults_disk_warn_below" class="Machine" displayName="$(string.Defaults_disk_warn_below)" explainText="$(string.Defaults_disk_warn_below_Explain)" presentation="$(presentation.Defaults_disk_warn_below)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="disk.warn-below" required="true" />
+      </elements>
+    </policy>
+    <policy name="Defaults_prune_every" class="Machine" displayName="$(string.Defaults_prune_every)" explainText="$(string.Defaults_prune_every_Explain)" presentation="$(presentation.Defaults_prune_every)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="prune.every" required="true" />
+      </elements>
+    </policy>
+    <policy name="Defaults_prune_keep_since" class="Machine" displayName="$(string.Defaults_prune_keep_since)" explainText="$(string.Defaults_prune_keep_since_Explain)" presentation="$(presentation.Defaults_prune_keep_since)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <text id="value" valueName="prune.keep-since" required="true" />
+      </elements>
+    </policy>
+    <policy name="Defaults_prune_build_cache" class="Machine" displayName="$(string.Defaults_prune_build_cache)" explainText="$(string.Defaults_prune_build_cache_Explain)" presentation="$(presentation.Defaults_prune_build_cache)" key="Software\Policies\Skrog\Config\Defaults">
+      <parentCategory ref="Defaults" />
+      <supportedOn ref="SUPPORTED_Skrog_0_17" />
+      <elements>
+        <enum id="value" valueName="prune.build-cache" required="true">
+          <item displayName="$(string.Choice_On)"><value><string>on</string></value></item>
+          <item displayName="$(string.Choice_Off)"><value><string>off</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

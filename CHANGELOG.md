@@ -23,7 +23,10 @@ useful than saying where the real one is.
   without a restart. The file's existing owner check applies, so a file a standard
   user could have written locks nothing. The same defaults and locks can also come
   from `HKLM\Software\Policies\Skrog\Config\{Defaults,Locked}`, where Group
-  Policy writes; for the same key the registry wins. An ADMX template is next.
+  Policy writes; for the same key the registry wins. `admx/` holds an ADMX/ADML
+  template for those values: **Administrative Templates > Skrog**, with Locked and
+  Default settings for network reach, proxy, signature verification, audit, idle stop,
+  emulation, GPU and GUI access, disk warnings and pruning.
 - **`skrog config set network.proxy system` makes the engine follow the Windows proxy**
   (#659). On a laptop that moves between networks, or whose proxy comes from a setup
   (PAC) script, a fixed proxy URL was wrong half the time. At every engine start Skrog

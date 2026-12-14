@@ -401,6 +401,7 @@ internal/       implementation packages, compiler-enforced private to this modul
   ...           provision, pipeproxy, supervise, config, migrate, integrate,
                 doctor, engineconfig, skrogfile, tray
 guest/          Linux side: rootfs build scripts, vsock agent
+admx/           Group Policy template for machine-wide settings (docs/policy.md)
 docs/           operator docs, e.g. the unattended/auto-logon runner playbook
 site/           the docs site: layouts and nav only -- content comes from docs/
 test/e2e/       cross-package suite; the only part needing real WSL2

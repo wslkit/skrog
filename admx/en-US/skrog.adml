@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Skrog</displayName>
+  <description>Machine-wide defaults and locks for Skrog settings.</description>
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_Skrog_0_17">Skrog 0.17.0 and later</string>
+      <string id="Skrog">Skrog</string>
+      <string id="Locked">Locked settings</string>
+      <string id="Defaults">Default settings</string>
+      <string id="Locked_network_publish_scope">How far a published container port reaches (network.publish-scope)</string>
+      <string id="Locked_network_publish_scope_Explain">loopback (the default) answers only on 127.0.0.1, as WSL does on its own. lan relays published ports to every interface, so other devices on the network can reach them.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes network.publish-scope under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set network.publish-scope`, spelled the same way.</string>
+      <string id="Locked_install_verify_signature">Verify the engine image signature at install (install.verify-signature)</string>
+      <string id="Locked_install_verify_signature_Explain">on refuses an engine image (rootfs) whose signature does not verify, at install, upgrade and rollback.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes install.verify-signature under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set install.verify-signature`, spelled the same way.</string>
+      <string id="Locked_audit">Audit log of container-affecting API calls (audit)</string>
+      <string id="Locked_audit_Explain">on records container-affecting Docker API calls to audit.log in the user's Skrog state directory.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes audit under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set audit`, spelled the same way.</string>
+      <string id="Locked_audit_eventlog">Send audit records to the Windows Event Log (audit.eventlog)</string>
+      <string id="Locked_audit_eventlog_Explain">on sends the same audit records to the Application log, source &quot;Skrog&quot;, for Windows Event Forwarding and SIEM agents. Independent of the audit setting.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes audit.eventlog under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set audit.eventlog`, spelled the same way.</string>
+      <string id="Locked_network_proxy">Registry proxy for the engine (network.proxy)</string>
+      <string id="Locked_network_proxy_Explain">The proxy the engine uses to reach registries: an http:// or https:// URL, or &quot;system&quot; to follow the Windows proxy settings, PAC scripts included. Empty means no proxy.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes network.proxy under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set network.proxy`, spelled the same way.</string>
+      <string id="Locked_network_no_proxy">Hosts the engine reaches without the proxy (network.no-proxy)</string>
+      <string id="Locked_network_no_proxy_Explain">A comma-separated NO_PROXY list for the engine, such as .corp.example.com,10.0.0.0/8.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes network.no-proxy under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set network.no-proxy`, spelled the same way.</string>
+      <string id="Locked_network_import_host_cas">Trust the Windows root certificates inside the engine (network.import-host-cas)</string>
+      <string id="Locked_network_import_host_cas_Explain">on imports the Windows root certificate store into the engine, for networks that inspect TLS with a corporate root.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes network.import-host-cas under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set network.import-host-cas`, spelled the same way.</string>
+      <string id="Locked_idle_timeout">Stop the engine after it has been idle (idle-timeout)</string>
+      <string id="Locked_idle_timeout_Explain">How long the engine must be idle (no connections, no running containers) before it is stopped to free memory: a duration such as 20m or 1h, or &quot;off&quot;. The next docker command starts it again.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes idle-timeout under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set idle-timeout`, spelled the same way.</string>
+      <string id="Locked_emulation_platforms">Foreign CPU architectures containers may run as (emulation.platforms)</string>
+      <string id="Locked_emulation_platforms_Explain">Platforms the engine may run containers for under emulation, comma-separated, such as linux/amd64. Empty means none. Registering an emulator affects every WSL 2 distribution on the machine.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes emulation.platforms under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set emulation.platforms`, spelled the same way.</string>
+      <string id="Locked_gpu">GPU access for containers (gpu)</string>
+      <string id="Locked_gpu_Explain">on installs the GPU device specification in the engine at every start, so containers can use the GPU.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes gpu under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set gpu`, spelled the same way.</string>
+      <string id="Locked_gpu_vendor">GPU vendor (gpu.vendor)</string>
+      <string id="Locked_gpu_vendor_Explain">Which vendor's GPU specification the gpu setting installs.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes gpu.vendor under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set gpu.vendor`, spelled the same way.</string>
+      <string id="Locked_gui">Windows from Linux containers (gui)</string>
+      <string id="Locked_gui_Explain">on lets containers show graphical windows through WSLg.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes gui under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set gui`, spelled the same way.</string>
+      <string id="Locked_disk_warn_below">Free-space warning threshold (disk.warn-below)</string>
+      <string id="Locked_disk_warn_below_Explain">skrog doctor warns when free space on the engine's disk falls below this size, such as 10GB.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes disk.warn-below under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set disk.warn-below`, spelled the same way.</string>
+      <string id="Locked_prune_every">Reclaim disk automatically (prune.every)</string>
+      <string id="Locked_prune_every_Explain">How often the engine reclaims disk on its own: a duration such as 168h, or &quot;off&quot;. It removes stopped containers and unused images older than the keep-since setting, never volumes.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes prune.every under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set prune.every`, spelled the same way.</string>
+      <string id="Locked_prune_keep_since">Age an automatic prune keeps (prune.keep-since)</string>
+      <string id="Locked_prune_keep_since_Explain">Nothing younger than this is removed by an automatic prune: a duration such as 168h.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes prune.keep-since under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set prune.keep-since`, spelled the same way.</string>
+      <string id="Locked_prune_build_cache">Include the build cache in automatic prunes (prune.build-cache)</string>
+      <string id="Locked_prune_build_cache_Explain">on also drops the BuildKit build cache when the engine prunes on its own.&#x0A;&#x0A;Locked: the user cannot change this setting. Enabled sets and locks it; Disabled or Not Configured leaves it to the user.&#x0A;&#x0A;Writes prune.build-cache under HKLM\Software\Policies\Skrog\Config\Locked; the same as `skrog config set prune.build-cache`, spelled the same way.</string>
+      <string id="Defaults_network_publish_scope">How far a published container port reaches (network.publish-scope)</string>
+      <string id="Defaults_network_publish_scope_Explain">loopback (the default) answers only on 127.0.0.1, as WSL does on its own. lan relays published ports to every interface, so other devices on the network can reach them.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes network.publish-scope under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set network.publish-scope`, spelled the same way.</string>
+      <string id="Defaults_install_verify_signature">Verify the engine image signature at install (install.verify-signature)</string>
+      <string id="Defaults_install_verify_signature_Explain">on refuses an engine image (rootfs) whose signature does not verify, at install, upgrade and rollback.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes install.verify-signature under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set install.verify-signature`, spelled the same way.</string>
+      <string id="Defaults_audit">Audit log of container-affecting API calls (audit)</string>
+      <string id="Defaults_audit_Explain">on records container-affecting Docker API calls to audit.log in the user's Skrog state directory.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes audit under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set audit`, spelled the same way.</string>
+      <string id="Defaults_audit_eventlog">Send audit records to the Windows Event Log (audit.eventlog)</string>
+      <string id="Defaults_audit_eventlog_Explain">on sends the same audit records to the Application log, source &quot;Skrog&quot;, for Windows Event Forwarding and SIEM agents. Independent of the audit setting.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes audit.eventlog under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set audit.eventlog`, spelled the same way.</string>
+      <string id="Defaults_network_proxy">Registry proxy for the engine (network.proxy)</string>
+      <string id="Defaults_network_proxy_Explain">The proxy the engine uses to reach registries: an http:// or https:// URL, or &quot;system&quot; to follow the Windows proxy settings, PAC scripts included. Empty means no proxy.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes network.proxy under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set network.proxy`, spelled the same way.</string>
+      <string id="Defaults_network_no_proxy">Hosts the engine reaches without the proxy (network.no-proxy)</string>
+      <string id="Defaults_network_no_proxy_Explain">A comma-separated NO_PROXY list for the engine, such as .corp.example.com,10.0.0.0/8.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes network.no-proxy under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set network.no-proxy`, spelled the same way.</string>
+      <string id="Defaults_network_import_host_cas">Trust the Windows root certificates inside the engine (network.import-host-cas)</string>
+      <string id="Defaults_network_import_host_cas_Explain">on imports the Windows root certificate store into the engine, for networks that inspect TLS with a corporate root.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes network.import-host-cas under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set network.import-host-cas`, spelled the same way.</string>
+      <string id="Defaults_idle_timeout">Stop the engine after it has been idle (idle-timeout)</string>
+      <string id="Defaults_idle_timeout_Explain">How long the engine must be idle (no connections, no running containers) before it is stopped to free memory: a duration such as 20m or 1h, or &quot;off&quot;. The next docker command starts it again.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes idle-timeout under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set idle-timeout`, spelled the same way.</string>
+      <string id="Defaults_emulation_platforms">Foreign CPU architectures containers may run as (emulation.platforms)</string>
+      <string id="Defaults_emulation_platforms_Explain">Platforms the engine may run containers for under emulation, comma-separated, such as linux/amd64. Empty means none. Registering an emulator affects every WSL 2 distribution on the machine.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes emulation.platforms under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set emulation.platforms`, spelled the same way.</string>
+      <string id="Defaults_gpu">GPU access for containers (gpu)</string>
+      <string id="Defaults_gpu_Explain">on installs the GPU device specification in the engine at every start, so containers can use the GPU.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes gpu under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set gpu`, spelled the same way.</string>
+      <string id="Defaults_gpu_vendor">GPU vendor (gpu.vendor)</string>
+      <string id="Defaults_gpu_vendor_Explain">Which vendor's GPU specification the gpu setting installs.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes gpu.vendor under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set gpu.vendor`, spelled the same way.</string>
+      <string id="Defaults_gui">Windows from Linux containers (gui)</string>
+      <string id="Defaults_gui_Explain">on lets containers show graphical windows through WSLg.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes gui under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set gui`, spelled the same way.</string>
+      <string id="Defaults_disk_warn_below">Free-space warning threshold (disk.warn-below)</string>
+      <string id="Defaults_disk_warn_below_Explain">skrog doctor warns when free space on the engine's disk falls below this size, such as 10GB.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes disk.warn-below under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set disk.warn-below`, spelled the same way.</string>
+      <string id="Defaults_prune_every">Reclaim disk automatically (prune.every)</string>
+      <string id="Defaults_prune_every_Explain">How often the engine reclaims disk on its own: a duration such as 168h, or &quot;off&quot;. It removes stopped containers and unused images older than the keep-since setting, never volumes.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes prune.every under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set prune.every`, spelled the same way.</string>
+      <string id="Defaults_prune_keep_since">Age an automatic prune keeps (prune.keep-since)</string>
+      <string id="Defaults_prune_keep_since_Explain">Nothing younger than this is removed by an automatic prune: a duration such as 168h.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes prune.keep-since under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set prune.keep-since`, spelled the same way.</string>
+      <string id="Defaults_prune_build_cache">Include the build cache in automatic prunes (prune.build-cache)</string>
+      <string id="Defaults_prune_build_cache_Explain">on also drops the BuildKit build cache when the engine prunes on its own.&#x0A;&#x0A;Default: used when the user has not set this setting themselves; they may still change it. Enabled sets the default; Disabled or Not Configured leaves the built-in default.&#x0A;&#x0A;Writes prune.build-cache under HKLM\Software\Policies\Skrog\Config\Defaults; the same as `skrog config set prune.build-cache`, spelled the same way.</string>
+      <string id="Choice_Loopback">loopback</string>
+      <string id="Choice_Lan">lan</string>
+      <string id="Choice_On">on</string>
+      <string id="Choice_Off">off</string>
+      <string id="Choice_Nvidia">nvidia</string>
+      <string id="Choice_Amd">amd</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="Locked_network_publish_scope">
+        <dropdownList refId="value" noSort="true" defaultItem="0">network.publish-scope</dropdownList>
+      </presentation>
+      <presentation id="Locked_install_verify_signature">
+        <dropdownList refId="value" noSort="true" defaultItem="0">install.verify-signature</dropdownList>
+      </presentation>
+      <presentation id="Locked_audit">
+        <dropdownList refId="value" noSort="true" defaultItem="0">audit</dropdownList>
+      </presentation>
+      <presentation id="Locked_audit_eventlog">
+        <dropdownList refId="value" noSort="true" defaultItem="0">audit.eventlog</dropdownList>
+      </presentation>
+      <presentation id="Locked_network_proxy">
+        <textBox refId="value"><label>network.proxy</label></textBox>
+      </presentation>
+      <presentation id="Locked_network_no_proxy">
+        <textBox refId="value"><label>network.no-proxy</label></textBox>
+      </presentation>
+      <presentation id="Locked_network_import_host_cas">
+        <dropdownList refId="value" noSort="true" defaultItem="0">network.import-host-cas</dropdownList>
+      </presentation>
+      <presentation id="Locked_idle_timeout">
+        <textBox refId="value"><label>idle-timeout</label></textBox>
+      </presentation>
+      <presentation id="Locked_emulation_platforms">
+        <textBox refId="value"><label>emulation.platforms</label></textBox>
+      </presentation>
+      <presentation id="Locked_gpu">
+        <dropdownList refId="value" noSort="true" defaultItem="0">gpu</dropdownList>
+      </presentation>
+      <presentation id="Locked_gpu_vendor">
+        <dropdownList refId="value" noSort="true" defaultItem="0">gpu.vendor</dropdownList>
+      </presentation>
+      <presentation id="Locked_gui">
+        <dropdownList refId="value" noSort="true" defaultItem="0">gui</dropdownList>
+      </presentation>
+      <presentation id="Locked_disk_warn_below">
+        <textBox refId="value"><label>disk.warn-below</label></textBox>
+      </presentation>
+      <presentation id="Locked_prune_every">
+        <textBox refId="value"><label>prune.every</label></textBox>
+      </presentation>
+      <presentation id="Locked_prune_keep_since">
+        <textBox refId="value"><label>prune.keep-since</label></textBox>
+      </presentation>
+      <presentation id="Locked_prune_build_cache">
+        <dropdownList refId="value" noSort="true" defaultItem="0">prune.build-cache</dropdownList>
+      </presentation>
+      <presentation id="Defaults_network_publish_scope">
+        <dropdownList refId="value" noSort="true" defaultItem="0">network.publish-scope</dropdownList>
+      </presentation>
+      <presentation id="Defaults_install_verify_signature">
+        <dropdownList refId="value" noSort="true" defaultItem="0">install.verify-signature</dropdownList>
+      </presentation>
+      <presentation id="Defaults_audit">
+        <dropdownList refId="value" noSort="true" defaultItem="0">audit</dropdownList>
+      </presentation>
+      <presentation id="Defaults_audit_eventlog">
+        <dropdownList refId="value" noSort="true" defaultItem="0">audit.eventlog</dropdownList>
+      </presentation>
+      <presentation id="Defaults_network_proxy">
+        <textBox refId="value"><label>network.proxy</label></textBox>
+      </presentation>
+      <presentation id="Defaults_network_no_proxy">
+        <textBox refId="value"><label>network.no-proxy</label></textBox>
+      </presentation>
+      <presentation id="Defaults_network_import_host_cas">
+        <dropdownList refId="value" noSort="true" defaultItem="0">network.import-host-cas</dropdownList>
+      </presentation>
+      <presentation id="Defaults_idle_timeout">
+        <textBox refId="value"><label>idle-timeout</label></textBox>
+      </presentation>
+      <presentation id="Defaults_emulation_platforms">
+        <textBox refId="value"><label>emulation.platforms</label></textBox>
+      </presentation>
+      <presentation id="Defaults_gpu">
+        <dropdownList refId="value" noSort="true" defaultItem="0">gpu</dropdownList>
+      </presentation>
+      <presentation id="Defaults_gpu_vendor">
+        <dropdownList refId="value" noSort="true" defaultItem="0">gpu.vendor</dropdownList>
+      </presentation>
+      <presentation id="Defaults_gui">
+        <dropdownList refId="value" noSort="true" defaultItem="0">gui</dropdownList>
+      </presentation>
+      <presentation id="Defaults_disk_warn_below">
+        <textBox refId="value"><label>disk.warn-below</label></textBox>
+      </presentation>
+      <presentation id="Defaults_prune_every">
+        <textBox refId="value"><label>prune.every</label></textBox>
+      </presentation>
+      <presentation id="Defaults_prune_keep_since">
+        <textBox refId="value"><label>prune.keep-since</label></textBox>
+      </presentation>
+      <presentation id="Defaults_prune_build_cache">
+        <dropdownList refId="value" noSort="true" defaultItem="0">prune.build-cache</dropdownList>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>
