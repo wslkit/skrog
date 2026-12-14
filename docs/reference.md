@@ -274,6 +274,10 @@ so nothing here needs a restart to take effect. Where "live" needs a
 qualifier, the setting below says so — settings that configure the engine
 itself land when the engine next starts, which `skrog restart` asks for.
 
+An administrator can default or lock settings for the whole machine in the
+machine policy file (docs/policy.md); `skrog config` marks those, and
+`config set` refuses to change a locked one.
+
   idle-timeout               how long the bridge must be quiet (no connections, no running
                              containers) before the engine is stopped to reclaim its RAM; the
                              next docker command starts it again. A duration like 20m or 1h,

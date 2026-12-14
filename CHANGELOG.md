@@ -14,6 +14,14 @@ useful than saying where the real one is.
 
 ### Added
 
+- **The machine policy file can default or lock `skrog config` settings** (#657). A
+  `config:` section in `%ProgramData%\skrog\policy.yaml` sets `defaults:`, used when a
+  user has not set a key, and `locked:`, which wins over whatever they set: for
+  example `network.publish-scope`, `network.proxy` or `install.verify-signature`.
+  `skrog config set` refuses to change a locked key and names the file, `skrog config`
+  marks locked and machine-defaulted keys, and the supervisor picks up a changed file
+  without a restart. The file's existing owner check applies, so a file a standard
+  user could have written locks nothing. Group Policy (registry and ADMX) is next.
 - **`skrog config set network.proxy system` makes the engine follow the Windows proxy**
   (#659). On a laptop that moves between networks, or whose proxy comes from a setup
   (PAC) script, a fixed proxy URL was wrong half the time. At every engine start Skrog

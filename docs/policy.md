@@ -598,12 +598,55 @@ A machine file that does not parse is an **error**, not an empty layer: a typo
 in a deployment must not quietly turn into an unenforced machine. The
 supervisor keeps the rules that were working and says so.
 
+### Settings: defaults and locks
+
+The machine file can also pin `skrog config` settings, under a `config:`
+section that only the machine file may carry
+([#657](https://github.com/wslkit/skrog/issues/657)):
+
+```yaml
+deny-privileged: true
+
+config:
+  defaults:            # used when the user has not set the key
+    idle-timeout: 20m
+  locked:              # wins over whatever the user set
+    network.publish-scope: loopback
+    install.verify-signature: "on"
+    network.proxy: system
+```
+
+Any key `skrog config set` takes is allowed, spelled and validated the same way,
+except `autostart`, which is a registry entry rather than a stored value. A key
+resolves, lowest first: the built-in default, the machine default, the user's
+own value, the machine lock.
+
+- `skrog config set` on a locked key refuses and names this file. Setting the
+  locked value itself is allowed, so a `skrog.yaml` that agrees with the fleet
+  still applies cleanly.
+- `skrog config` marks locked keys and machine defaults, and `skrog config
+  get` says so on stderr. `skrog policy show` counts them.
+- A user's own value for a locked key is kept, not deleted: lifting the lock
+  gives it back.
+- The supervisor picks up a changed machine file the way it picks up a changed
+  `config.json`; settings that configure the engine land on its next start.
+- An unknown key, a bad value, or a key under both `defaults` and `locked` is
+  an error, for the same reason a misspelled rule is.
+
+The owner check above applies here too: a file the machine layer refuses
+locks nothing. The limits under [What it is not](#what-it-is-not) apply
+unchanged — this stops a developer changing a fleet setting by accident, not
+one who sets out to.
+
+A `config:` section in your own `policy.yaml` is an error: locking your own
+settings would mean nothing. Use `skrog config set`.
+
 ### Not yet: ADMX
 
 There is no Group Policy template, so this is not manageable from `gpedit`
 alongside other products yet. The file is the deployable mechanism today, and
-the registry/ADMX route is tracked separately — writing an ADMX I cannot test
-against a real domain would be worse than not shipping one.
+the registry/ADMX route is tracked in
+[#657](https://github.com/wslkit/skrog/issues/657).
 
 ## Scope today
 

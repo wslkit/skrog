@@ -372,7 +372,33 @@ func Load(stateDir string) (Config, error) {
 	return c, nil
 }
 
+// load is the effective stored values: the machine defaults, then the user's
+// own file over them, then the machine locks over everything (#657). Get,
+// All and Load read this; Set writes only the user's file (loadUser).
 func load(stateDir string) (map[string]string, error) {
+	m, err := MachineLayer()
+	if err != nil {
+		return nil, err
+	}
+	user, err := loadUser(stateDir)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(m.Defaults)+len(user)+len(m.Locked))
+	for k, v := range m.Defaults {
+		out[k] = v
+	}
+	for k, v := range user {
+		out[k] = v
+	}
+	for k, v := range m.Locked {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// loadUser is config.json alone: the user's own values.
+func loadUser(stateDir string) (map[string]string, error) {
 	b, err := os.ReadFile(path(stateDir))
 	if os.IsNotExist(err) {
 		return map[string]string{}, nil
@@ -622,7 +648,17 @@ func Set(stateDir, key, value string) error {
 	if err != nil {
 		return err
 	}
-	raw, err := load(stateDir)
+	// A locked key refuses anything but its locked value, and names who to
+	// ask (#657). Setting the same value is allowed: a skrog.yaml that agrees
+	// with the fleet should apply cleanly.
+	m, err := MachineLayer()
+	if err != nil {
+		return err
+	}
+	if lv, locked := m.Locked[key]; locked && lv != normalized {
+		return fmt.Errorf("%s is %w (%s) to %q; an administrator changes it there", key, ErrLocked, machinePath(), lv)
+	}
+	raw, err := loadUser(stateDir)
 	if err != nil {
 		return err
 	}
