@@ -58,8 +58,7 @@ func checkPublishedPorts() Check {
 				"%s reachable beyond this machine (WSL networking is mirrored)", list))
 		}
 		if f.PublishScopeLAN {
-			return result(c, OK, fmt.Sprintf(
-				"%s relayed to every interface (network.publish-scope is lan)", list))
+			return judgeRelay(c, f, ports, list)
 		}
 
 		r := result(c, Warn, fmt.Sprintf(
@@ -77,6 +76,77 @@ func checkPublishedPorts() Check {
 		return r
 	}
 	return c
+}
+
+// judgeRelay checks what actually holds each relayable port on the Windows
+// side (#540). The relay logs a port it could not bind to supervisor.log and
+// carries on, so "publish-scope is lan" alone used to read as OK while IIS,
+// SMB or another program held the port and a LAN client reached that instead.
+func judgeRelay(c Check, f Facts, ports []PublishedPort, list string) Result {
+	var udp []PublishedPort
+	for _, p := range ports {
+		if !strings.EqualFold(p.Proto, "tcp") {
+			udp = append(udp, p)
+		}
+	}
+	tcp := relayable(ports)
+	udpNote := ""
+	if len(udp) > 0 {
+		udpNote = fmt.Sprintf("; UDP %s stays on this machine (the relay is TCP only)", describePorts(udp))
+	}
+	if len(tcp) == 0 {
+		return result(c, OK, fmt.Sprintf("network.publish-scope is lan, but nothing published is TCP%s", udpNote))
+	}
+	if !f.PortHoldersRead {
+		why := f.PortHoldersErr
+		if why == "" {
+			why = "not read"
+		}
+		return result(c, OK, fmt.Sprintf(
+			"%s relayed to every interface (network.publish-scope is lan; who holds each port could not be checked: %s)%s",
+			describePorts(tcp), why, udpNote))
+	}
+
+	var held, missing []string
+	seen := map[int]bool{}
+	for _, p := range tcp {
+		if seen[p.HostPort] {
+			continue
+		}
+		seen[p.HostPort] = true
+		h := f.PortHolders[p.HostPort]
+		switch {
+		case h.Skrog:
+		case len(h.Others) > 0:
+			held = append(held, fmt.Sprintf("%d held by %s", p.HostPort, strings.Join(h.Others, ", ")))
+		default:
+			missing = append(missing, strconv.Itoa(p.HostPort))
+		}
+	}
+	if len(held) == 0 && len(missing) == 0 {
+		return result(c, OK, fmt.Sprintf(
+			"%s relayed to every interface (network.publish-scope is lan)%s", describePorts(tcp), udpNote))
+	}
+	sort.Strings(held)
+	var parts []string
+	if len(held) > 0 {
+		parts = append(parts, "port "+strings.Join(held, "; port "))
+	}
+	if len(missing) > 0 {
+		parts = append(parts, "port "+strings.Join(missing, ", ")+" not relayed")
+	}
+	r := result(c, Warn, strings.Join(parts, "; ")+udpNote)
+	r.Detail = []string{
+		"network.publish-scope is lan, so the supervisor relays published ports to every",
+		"interface. A port another program already holds cannot be relayed: a client on",
+		"your network reaches that program instead of the container. System (pid 4) is",
+		"HTTP.sys, so IIS or another http.sys service on 80 or 443; 445 is SMB.",
+		"supervisor.log has a `could not publish a container port beyond loopback` line for each.",
+	}
+	r.Remedy = "publish on a free host port (`-p 8081:80` instead of `-p 80:80`), or stop what holds " +
+		"the port. A port with no holder at all usually means the supervisor has not caught up yet " +
+		"or is not running: `skrog status`, then `skrog doctor` again."
+	return r
 }
 
 // describePorts renders the ports for a one-line summary, bounded so a machine

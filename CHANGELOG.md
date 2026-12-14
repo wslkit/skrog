@@ -14,6 +14,11 @@ useful than saying where the real one is.
 
 ### Added
 
+- **`skrog doctor` says what holds a published port under `publish-scope lan`** (#540).
+  The relay could not bind a port another program held, such as IIS on 80 or SMB on
+  445, and said so only in `supervisor.log`, while doctor reported the port as relayed.
+  Doctor now reads the Windows socket table and names the holder, or says nothing holds
+  the port, and notes that UDP ports stay on this machine.
 - **The machine policy file can default or lock `skrog config` settings** (#657). A
   `config:` section in `%ProgramData%\skrog\policy.yaml` sets `defaults:`, used when a
   user has not set a key, and `locked:`, which wins over whatever they set: for

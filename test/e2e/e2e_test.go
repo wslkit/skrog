@@ -119,6 +119,7 @@ func TestAcceptance(t *testing.T) {
 		{"HostCAsImportedIntoEngine", stageHostCAs},
 		{"BindMountReadThroughContainer", stageBindMount},
 		{"PublishedPortReachableFromWindows", stagePublishedPort},
+		{"PublishScopeLANRelaysAndDoctorNamesHolders", stagePublishScopeLAN},
 		{"EnginePipeMountsAsDockerSocket", stageSocketMount},
 		{"TestcontainersAgainstTheEngine", stageTestcontainers},
 		{"ActRunsAWorkflowLocally", stageAct},
@@ -1423,6 +1424,100 @@ func stagePublishedPort(t *testing.T, s *state) {
 	}
 	t.Fatalf("published port %s never answered from Windows: %v "+
 		"(engine.userland-proxy must be false for -p to work under mirrored networking)", port, lastErr)
+}
+
+// stagePublishScopeLAN turns on network.publish-scope lan for the suite's
+// install and checks both halves of #540's relay item: a published port
+// answers on the runner's own non-loopback address through the supervisor's
+// relay, and doctor reads the Windows socket table and says so -- then, for a
+// port this test process already holds on every interface, doctor names the
+// holder instead of calling it relayed.
+func stagePublishScopeLAN(t *testing.T, s *state) {
+	cfg := func(args ...string) (string, error) {
+		return run(t, time.Minute, s.skrog, append([]string{"config", "--state-dir", s.stateDir}, args...)...)
+	}
+	out, err := cfg("set", "network.publish-scope", "lan")
+	must(t, out, err, "config set network.publish-scope lan")
+	defer cfg("set", "network.publish-scope", "loopback")
+
+	// A port this process holds on every interface, before any container asks
+	// for it: the relay cannot bind it, so doctor must name us.
+	held, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatalf("holding a port: %v", err)
+	}
+	defer held.Close()
+	heldPort := held.Addr().(*net.TCPAddr).Port
+
+	const relayed = "58081"
+	for _, spec := range []string{relayed + ":80", strconv.Itoa(heldPort) + ":80"} {
+		name := "e2e-lan-" + strings.SplitN(spec, ":", 2)[0]
+		if out, err := dockerE(t, s, 3*time.Minute, "run", "-d", "--name", name, "-p", spec, "nginx:alpine"); err != nil {
+			t.Fatalf("starting nginx on %s: %v\n%s", spec, err, out)
+		}
+		defer dockerE(t, s, time.Minute, "rm", "-f", name)
+	}
+
+	// Reach the relayed port on a non-loopback address of this machine: that
+	// address is only served by the relay's wildcard listener.
+	var lanIP string
+	if addrs, err := net.InterfaceAddrs(); err == nil {
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
+				lanIP = n.IP.String()
+				break
+			}
+		}
+	}
+	if lanIP == "" {
+		t.Fatal("no non-loopback IPv4 address on this runner to test the relay through")
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	deadline := time.Now().Add(90 * time.Second)
+	var lastErr error
+	for {
+		resp, err := client.Get("http://" + net.JoinHostPort(lanIP, relayed) + "/")
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				break
+			}
+			err = fmt.Errorf("status %d", resp.StatusCode)
+		}
+		lastErr = err
+		if time.Now().After(deadline) {
+			t.Fatalf("port %s never answered on %s through the relay: %v", relayed, lanIP, lastErr)
+		}
+		time.Sleep(2 * time.Second)
+	}
+
+	// Doctor, from the OS socket table.
+	out, _ = run(t, 2*time.Minute, s.skrog, "doctor", "--state-dir", s.stateDir, "--json")
+	var rep struct {
+		Results []struct {
+			Name    string `json:"name"`
+			Status  string `json:"status"`
+			Summary string `json:"summary"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("doctor --json unparseable: %v\n%s", err, out)
+	}
+	var got string
+	for _, r := range rep.Results {
+		if r.Name == "published-ports" {
+			got = r.Status + ": " + r.Summary
+		}
+	}
+	t.Logf("doctor published-ports: %s", got)
+	self := strings.ToLower(filepath.Base(os.Args[0]))
+	if !strings.HasPrefix(got, "warn: ") ||
+		!strings.Contains(strings.ToLower(got), fmt.Sprintf("%d held by %s", heldPort, self)) {
+		t.Errorf("doctor should warn that %d is held by %s; got %q", heldPort, self, got)
+	}
+	if strings.Contains(got, relayed) {
+		t.Errorf("doctor flagged %s, which the relay does hold: %q", relayed, got)
+	}
 }
 
 // stageSocketMount proves the engine's own pipe can be mounted as
