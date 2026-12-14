@@ -374,6 +374,7 @@ diagnose the host and engine; --fix applies safe remedies
 
 ```
 usage: skrog doctor [--fix] [--json | --report]
+       skrog doctor --bundle [--keep-paths] [<out.zip>]
 
 Diagnoses the host: WSL2, the docker CLI on PATH, credential helpers, the
 engine install, the docker context, supervisor/engine agreement, disk space,
@@ -382,14 +383,25 @@ and unattended-startup readiness. Each check prints a remedy when it is not OK.
 --fix applies only the changes that are safe without elevation (currently:
 setting the default WSL version to 2); everything else prints its remedy.
 
+--bundle writes one zip for a bug report, on this machine only: doctor,
+version, status, settings, policy, the supervisor, engine and watchdog logs,
+.wslconfig and wsl --version, with a manifest.txt saying what is inside. It
+never reads the audit log, docker's config.json or TLS keys. Proxy passwords,
+token-shaped values and the Windows user name in paths are masked; so is the
+--report output. The default name is skrog-diagnostics-<time>.zip.
+
 Exit codes: 0 all checks passed or only warnings, 1 one or more failed,
 2 usage.
 
 flags:
+  -bundle
+    	write a redacted diagnostics zip for a bug report (see below)
   -fix
     	apply the safely auto-remediable fixes, then re-check
   -json
     	emit machine-readable JSON
+  -keep-paths
+    	with --report or --bundle, keep the Windows user name in paths
   -report
     	emit a Markdown report to paste into an issue
   -state-dir string

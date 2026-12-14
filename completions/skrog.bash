@@ -43,7 +43,7 @@ _skrog() {
             cache) flags="--insecure --json --keep-data --port --state-dir --upstream" ;;
             compact) flags="--distro --dry-run --json --no-trim --restart --state-dir --wait" ;;
             config) flags="--json --state-dir" ;;
-            doctor) flags="--fix --json --report --state-dir" ;;
+            doctor) flags="--bundle --fix --json --keep-paths --report --state-dir" ;;
             enable-gpu) flags="--distro --off --state-dir --vendor" ;;
             enable-gui) flags="--distro --off --state-dir" ;;
             healthcheck) flags="--json --state-dir --wait" ;;

@@ -342,3 +342,23 @@ Then remove `skrog.exe` the way it arrived: delete the folder from step 1, or
 - **No internet on the machine at all** — [air-gap.md](air-gap.md)
 - **`docker` resolves to the wrong binary** — `skrog doctor` names it and says
   what will move it
+
+If you still need to open an issue, attach a diagnostics bundle:
+
+```powershell
+skrog doctor --bundle
+```
+
+It writes `skrog-diagnostics-<time>.zip` in the current folder (or give a path)
+and uploads nothing. Inside: `doctor`, `version`, `status --stats`, `config`
+and `policy show` output, the last 1000 lines of the supervisor, engine and
+watchdog logs, your `.wslconfig`, `wsl --version`, and a `manifest.txt`
+listing all of it.
+
+Before anything is written, passwords in proxy URLs, token-shaped values,
+fields named like secrets, private keys and your Windows user name in paths are
+replaced with `****`; `--keep-paths` keeps the user name. The audit log,
+docker's `config.json` and TLS keys are never read. The manifest says what was
+masked. **Read it before you attach it anyway**: redaction catches the shapes
+it knows. `skrog doctor --report`, the Markdown summary for pasting into an
+issue, goes through the same redaction.

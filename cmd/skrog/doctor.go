@@ -4,14 +4,17 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/wslkit/skrog/internal/autostart"
 	"github.com/wslkit/skrog/internal/doctor"
 	"github.com/wslkit/skrog/internal/logging"
 	"github.com/wslkit/skrog/internal/provision"
 	"github.com/wslkit/skrog/internal/prune"
+	"github.com/wslkit/skrog/internal/redact"
 	"github.com/wslkit/skrog/internal/regcache"
 	"github.com/wslkit/skrog/internal/selfexe"
 )
@@ -23,9 +26,12 @@ func runDoctor(args []string) int {
 		asJSON   = fs.Bool("json", false, "emit machine-readable JSON")
 		asReport = fs.Bool("report", false, "emit a Markdown report to paste into an issue")
 		fix      = fs.Bool("fix", false, "apply the safely auto-remediable fixes, then re-check")
+		bundle   = fs.Bool("bundle", false, "write a redacted diagnostics zip for a bug report (see below)")
+		keep     = fs.Bool("keep-paths", false, "with --report or --bundle, keep the Windows user name in paths")
 	)
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, `usage: skrog doctor [--fix] [--json | --report]
+       skrog doctor --bundle [--keep-paths] [<out.zip>]
 
 Diagnoses the host: WSL2, the docker CLI on PATH, credential helpers, the
 engine install, the docker context, supervisor/engine agreement, disk space,
@@ -34,6 +40,13 @@ and unattended-startup readiness. Each check prints a remedy when it is not OK.
 --fix applies only the changes that are safe without elevation (currently:
 setting the default WSL version to 2); everything else prints its remedy.
 
+--bundle writes one zip for a bug report, on this machine only: doctor,
+version, status, settings, policy, the supervisor, engine and watchdog logs,
+.wslconfig and wsl --version, with a manifest.txt saying what is inside. It
+never reads the audit log, docker's config.json or TLS keys. Proxy passwords,
+token-shaped values and the Windows user name in paths are masked; so is the
+--report output. The default name is skrog-diagnostics-<time>.zip.
+
 Exit codes: %d all checks passed or only warnings, %d one or more failed,
 %d usage.
 
@@ -41,11 +54,31 @@ flags:
 `, exitOK, exitError, exitUsage)
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	pos, err := parseInterleaved(fs, args)
+	if err != nil {
 		return exitUsage
 	}
 	if *asJSON && *asReport {
 		fmt.Fprintln(os.Stderr, "skrog: choose one of --json or --report, not both")
+		return exitUsage
+	}
+	if *bundle {
+		if *asJSON || *asReport || *fix {
+			fmt.Fprintln(os.Stderr, "skrog: --bundle runs doctor itself; it does not combine with --json, --report or --fix")
+			return exitUsage
+		}
+		if len(pos) > 1 {
+			fmt.Fprintln(os.Stderr, "skrog: --bundle takes at most one output path")
+			return exitUsage
+		}
+		out := ""
+		if len(pos) == 1 {
+			out = pos[0]
+		}
+		return runDoctorBundle(*stateDir, out, *keep)
+	}
+	if len(pos) > 0 {
+		fmt.Fprintf(os.Stderr, "skrog: unexpected argument %q\n", pos[0])
 		return exitUsage
 	}
 
@@ -98,12 +131,16 @@ flags:
 		results = doctor.ApplyFixes(ctx, reg, facts, results)
 	}
 
-	var err error
 	switch {
 	case *asJSON:
 		err = doctor.WriteJSON(os.Stdout, buildVersion, results)
 	case *asReport:
-		err = doctor.WriteMarkdownReport(os.Stdout, buildVersion, results)
+		// The report is pasted into public issues, so it goes through the
+		// bundle's redactor (#658).
+		var b strings.Builder
+		if err = doctor.WriteMarkdownReport(&b, buildVersion, results); err == nil {
+			_, err = io.WriteString(os.Stdout, (&redact.Redactor{KeepPaths: *keep}).String(b.String()))
+		}
 	default:
 		err = doctor.WriteText(os.Stdout, buildVersion, results)
 	}
