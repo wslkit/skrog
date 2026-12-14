@@ -1279,7 +1279,8 @@ per-workspace engines: create, list, remove isolated engines (and remotes) to sw
 ```
 usage: skrog target                          list targets
        skrog target create <name> [flags]    a new, isolated engine
-       skrog target remove <name> [--yes]    delete an engine and everything in it
+       skrog target remove <name> [--yes] [--purge]
+                                             delete an engine
 
 A target is which engine docker talks to: the default shared engine (`local`),
 a named local engine, or a remote from `skrog remote`. Switch with `skrog use`.
@@ -1298,7 +1299,9 @@ Names: lowercase letters, digits, - and _ (1 to 32). "local" and "engine" are re
 and a name may not be one of your remotes.
 
 remove DELETES the engine's distro and with it every image, container and volume
-in it. The default engine and remotes are never touched.
+in it. Its snapshots and audit log are yours rather than the engine's, as with
+`skrog uninstall`: they move to kept-engines\<name> in the state directory
+unless you pass --purge. The default engine and remotes are never touched.
 
 Flags go before or after the verb. Exit codes: 0 ok, 1 error, 2 usage, 3 no such target,
 4 unsupported platform.
@@ -1316,6 +1319,8 @@ flags:
     	create from the exact engine pinned in a skrog.lock
   -offline string
     	create entirely from an air-gap bundle .zip
+  -purge
+    	remove: also delete the engine's snapshots and audit log
   -rootfs-sha256 string
     	expected rootfs SHA-256; required with --rootfs-url
   -rootfs-url string
@@ -1352,8 +1357,9 @@ Uninstall lists what it kept. Files in the state directory that Skrog did not
 create are never deleted.
 
 Named engines (`skrog target create`) under the same state directory are
-removed too, and the prompt lists them. To remove just one, use
-`skrog target remove <name>`.
+removed too, and the prompt lists them. Their snapshots and audit logs are
+kept the same way, in kept-engines\, unless you pass --purge. To remove just
+one, use `skrog target remove <name>`.
 
 The distro to remove comes from the install manifest. With no manifest, an
 explicit --distro is removed as named; otherwise skrog-engine is removed only

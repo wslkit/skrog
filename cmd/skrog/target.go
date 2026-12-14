@@ -33,6 +33,7 @@ func runTarget(args []string) int {
 		stateDir      = fs.String("state-dir", "", "override Skrog's state directory")
 		asJSON        = fs.Bool("json", false, "emit machine-readable JSON (list, create)")
 		yes           = fs.Bool("yes", false, "skip the confirmation prompt (remove)")
+		purge         = fs.Bool("purge", false, "remove: also delete the engine's snapshots and audit log")
 		engineVersion = fs.String("engine-version", "", "dockerd version for create (default: this build's default)")
 		locked        = fs.String("locked", "", "create from the exact engine pinned in a skrog.lock")
 		offline       = fs.String("offline", "", "create entirely from an air-gap bundle .zip")
@@ -44,7 +45,8 @@ func runTarget(args []string) int {
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, `usage: skrog target                          list targets
        skrog target create <name> [flags]    a new, isolated engine
-       skrog target remove <name> [--yes]    delete an engine and everything in it
+       skrog target remove <name> [--yes] [--purge]
+                                             delete an engine
 
 A target is which engine docker talks to: the default shared engine (`+"`local`"+`),
 a named local engine, or a remote from `+"`skrog remote`"+`. Switch with `+"`skrog use`"+`.
@@ -63,7 +65,9 @@ Names: lowercase letters, digits, - and _ (1 to 32). %q and "engine" are reserve
 and a name may not be one of your remotes.
 
 remove DELETES the engine's distro and with it every image, container and volume
-in it. The default engine and remotes are never touched.
+in it. Its snapshots and audit log are yours rather than the engine's, as with
+`+"`skrog uninstall`"+`: they move to kept-engines\<name> in the state directory
+unless you pass --purge. The default engine and remotes are never touched.
 
 Flags go before or after the verb. Exit codes: 0 ok, %d error, %d usage, %d no such target,
 %d unsupported platform.
@@ -101,7 +105,7 @@ flags:
 			asJSON:    *asJSON,
 		})
 	case rest[0] == "remove" && len(rest) == 2:
-		return targetRemove(ctx, base, rest[1], *yes)
+		return targetRemove(ctx, base, rest[1], *yes, *purge)
 	default:
 		fs.Usage()
 		return exitUsage
@@ -354,7 +358,7 @@ func targetList(ctx context.Context, base string, asJSON bool) int {
 	return exitOK
 }
 
-func targetRemove(ctx context.Context, base, name string, yes bool) int {
+func targetRemove(ctx context.Context, base, name string, yes, purge bool) int {
 	if err := tgt.ValidName(name); err != nil || !tgt.Exists(base, name) {
 		fmt.Fprintf(os.Stderr, "skrog: no such engine %q (`skrog target` lists them)\n", name)
 		return exitNotFound
@@ -365,8 +369,12 @@ func targetRemove(ctx context.Context, base, name string, yes bool) int {
 	opts := engineOptions(base, l)
 
 	if !yes {
+		kept := "Its snapshots and audit log are kept (--purge deletes them too)."
+		if purge {
+			kept = "Its snapshots and audit log are deleted too (--purge)."
+		}
 		fmt.Printf("This will unregister the WSL distro %q and delete all images, containers and "+
-			"volumes in engine %q.\nThis cannot be undone. Continue? [y/N] ", l.Distro, name)
+			"volumes in engine %q.\n%s\nThis cannot be undone. Continue? [y/N] ", l.Distro, name, kept)
 		var answer string
 		fmt.Scanln(&answer)
 		if answer != "y" && answer != "Y" {
@@ -406,12 +414,43 @@ func targetRemove(ctx context.Context, base, name string, yes bool) int {
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
 	}
-	if err := os.RemoveAll(l.StateDir); err != nil {
-		fmt.Fprintf(os.Stderr, "skrog: removing %s: %v\n", l.StateDir, err)
+	keptAt, err := removeEngineDir(base, name, purge)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
 	}
 	fmt.Printf("Removed engine %q. Nothing else on the system was modified.\n", name)
+	if keptAt != "" {
+		fmt.Printf("  Its snapshots and audit log are kept in %s; `skrog target remove %s --purge` would have deleted them.\n", keptAt, name)
+	}
 	return exitOK
+}
+
+// removeEngineDir deletes a named engine's directory once its distro is gone.
+// Without purge it keeps what is the user's rather than the engine's, the
+// same entries `skrog uninstall` keeps, and moves them out of the engines
+// directory so the removed engine is no longer listed. keptAt is where they
+// went, or empty when nothing was kept.
+func removeEngineDir(base, name string, purge bool) (keptAt string, err error) {
+	dir := tgt.For(base, name).StateDir
+	if purge {
+		if err := os.RemoveAll(dir); err != nil {
+			return "", fmt.Errorf("removing %s: %w", dir, err)
+		}
+		return "", nil
+	}
+	res, err := provision.RemoveState(dir, false, false)
+	if err != nil {
+		return "", fmt.Errorf("removing %s: %w", dir, err)
+	}
+	if res.DirRemoved {
+		return "", nil
+	}
+	to, err := tgt.Retire(base, name)
+	if err != nil {
+		return "", fmt.Errorf("moving the kept snapshots and audit log out of %s: %w", dir, err)
+	}
+	return to, nil
 }
 
 // runUse is `skrog use`: make docker, and everything that follows the docker

@@ -322,6 +322,9 @@ unless you pass `--purge`:
 | `audit.log` | the audit record, if you turned auditing on |
 | `bin\` | the docker CLI from `skrog cli install`, which can drive other engines; `skrog cli uninstall` removes just that |
 
+The snapshots and audit logs of named engines (`skrog target create`) are kept
+the same way, in `kept-engines\`.
+
 Uninstall lists anything it kept. It never deletes a file it didn't create.
 `--keep-cache` keeps the engine image download (about 100 MB per version), so a
 reinstall doesn't fetch it again.

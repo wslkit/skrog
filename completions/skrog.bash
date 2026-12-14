@@ -67,7 +67,7 @@ _skrog() {
             stop) flags="--state-dir --supervisor --timeout" ;;
             supervise) flags="--distro --no-context --pipe --state-dir" ;;
             top) flags="--interval --json --no-stream --once --state-dir --stream" ;;
-            target) flags="--autostart --engine-version --headless --json --locked --offline --rootfs-sha256 --rootfs-url --state-dir --yes" ;;
+            target) flags="--autostart --engine-version --headless --json --locked --offline --purge --rootfs-sha256 --rootfs-url --state-dir --yes" ;;
             uninstall) flags="--distro --keep-cache --purge --state-dir --yes" ;;
             use) flags="--state-dir" ;;
             upgrade) flags="--apply --check --dry-run --force --json --offline --state-dir --timeout --yes" ;;
