@@ -2847,8 +2847,13 @@ func stageVirtiofsOwnership(t *testing.T, s *state) {
 		out, err := run(t, 5*time.Minute, s.skrog, "start", "--state-dir", s.stateDir)
 		must(t, out, err, "skrog start ("+why+")")
 	}
+	// The cleanup puts the setting back as it was, not to empty: an install
+	// that had chosen a transport must keep it.
+	prevOut, err := run(t, 30*time.Second, s.skrog, "config", "--state-dir", s.stateDir, "get", "wsl.virtiofs")
+	must(t, prevOut, err, "config get wsl.virtiofs")
+	prev := strings.TrimSpace(prevOut)
 	t.Cleanup(func() {
-		run(t, time.Minute, s.skrog, "config", "--state-dir", s.stateDir, "set", "wsl.virtiofs", "")
+		run(t, time.Minute, s.skrog, "config", "--state-dir", s.stateDir, "set", "wsl.virtiofs", prev)
 		if readErr == nil {
 			os.WriteFile(wslconfig, orig, 0o644)
 		} else {
@@ -2893,6 +2898,14 @@ func stageVirtiofsOwnership(t *testing.T, s *state) {
 	// the install hint say so. When a WSL release fixes it, this fails, which
 	// is the cue to drop those caveats.
 	v := probeFields(vfs)
+	// A probe that did not run reads as "the bug is present" below, so it
+	// would pass the stage while measuring nothing. Each user must report.
+	for _, uid := range []string{"0", "1000"} {
+		if v[uid]["after"] == "" || v[uid]["new"] == "" {
+			t.Fatalf("the virtiofs probe for uid %s reported nothing, so the ownership bug "+
+				"cannot be told from a broken probe:\n%s", uid, vfs)
+		}
+	}
 	if v["0"]["after"] == "1234:1234" && v["1000"]["new"] == "1000:1000" {
 		t.Errorf("virtiofs ownership now works on this WSL (%s): chown takes and a non-root user owns "+
 			"its files. Drop the caveat in docs/vm-sizing.md, doctor's virtiofs check and the "+
