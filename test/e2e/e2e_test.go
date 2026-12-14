@@ -2355,20 +2355,39 @@ func forceCleanup(s *state) {
 		s.proxyLog.Close()
 	}
 	keepLogs(s)
+
+	// Every step is bounded. This runs after a failure, and the failure is
+	// often WSL itself wedging: run 49167983931 had `wsl --shutdown` time out,
+	// then sat 37 minutes in this function's unbounded `skrog uninstall` until
+	// the job's hour ran out. The job then ended without its log or its
+	// artifacts, so the one line saying what went wrong was never seen. A
+	// cleanup that gives up leaves a runner that is thrown away anyway; on a
+	// developer's machine it says what it could not remove.
+	cleanup := func(name string, args ...string) {
+		if out, err := runBounded(exec.Command(name, args...), cleanupStepTimeout,
+			filepath.Base(name)+" "+strings.Join(args, " ")); errors.Is(err, errTimedOut) {
+			fmt.Fprintf(os.Stderr, "cleanup: %v\n%s\n", err, out)
+		}
+	}
 	// Always by name: with no manifest in the suite's state dir (an install
 	// that failed early, or after the Uninstall stage) a bare uninstall used
 	// to fall back to skrog-engine -- the developer's real engine (#610).
 	if s.skrog != "" && s.stateDir != "" && !s.uninstalled {
-		exec.Command(s.skrog, "uninstall", "--state-dir", s.stateDir, "--distro", distro, "--yes").Run()
+		cleanup(s.skrog, "uninstall", "--state-dir", s.stateDir, "--distro", distro, "--yes")
 	}
-	exec.Command("wsl.exe", "--unregister", distro).Run()
+	cleanup("wsl.exe", "--unregister", distro)
 	// The per-workspace engine stageTargets creates (#539), should that stage
 	// have died before removing it.
 	if s.skrog != "" && s.stateDir != "" {
-		exec.Command(s.skrog, "target", "remove", targetName, "--state-dir", s.stateDir, "--yes").Run()
+		cleanup(s.skrog, "target", "remove", targetName, "--state-dir", s.stateDir, "--yes")
 	}
-	exec.Command("wsl.exe", "--unregister", "skrog-"+targetName).Run()
+	cleanup("wsl.exe", "--unregister", "skrog-"+targetName)
 }
+
+// cleanupStepTimeout bounds each forceCleanup step. An uninstall is under a
+// minute on a healthy machine; four steps at this bound still end well inside
+// the job's hour.
+const cleanupStepTimeout = 3 * time.Minute
 
 // findDocker resolves the docker CLI: PATH first, then where Docker Desktop
 // installs it. Test environments (notably Git Bash) often lack the PATH entry
