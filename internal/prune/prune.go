@@ -7,6 +7,7 @@ package prune
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os/exec"
@@ -71,6 +72,21 @@ type Result struct {
 	Steps          []Step
 	ReclaimedBytes int64
 	Failed         int
+}
+
+// ErrVolumesByAge refuses Until with Volumes. `docker volume prune` has no
+// until filter, so the volume step would remove every unused volume whatever
+// its age, while --until says only older objects go. Volumes hold data: a
+// person who asked for an age limit gets a refusal, not a full sweep.
+var ErrVolumesByAge = errors.New("--until cannot limit --volumes: docker prunes volumes by use, not by age, " +
+	"so every unused volume would go whatever its age. Run `skrog prune --volumes` on its own if that is what you want")
+
+// Validate refuses option combinations that would not do what they say.
+func (o Options) Validate() error {
+	if o.Volumes && o.Until > 0 {
+		return ErrVolumesByAge
+	}
+	return nil
 }
 
 // Plan lists the docker invocations for the options, in the order that frees

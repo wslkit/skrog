@@ -22,7 +22,6 @@ useful than saying where the real one is.
   location printed a `wsl --import` that fails, because the distro is still
   registered there. Each case now gets its own message and recovery, and after a real
   failed import the manifest names the directory the printed command imports into.
-
 - **Removing a named engine no longer deletes its snapshots and audit log** (found in
   a code review). `skrog uninstall` keeps both unless `--purge`, and its help says so,
   but the named engines it removes along the way, and `skrog target remove`, deleted
@@ -30,6 +29,12 @@ useful than saying where the real one is.
   directory, outside the engines folder so the removed engine isn't listed. `skrog
   target remove` gains `--purge` to delete them, and `skrog uninstall --purge` deletes
   them as before.
+- **`skrog prune --volumes --until <age>` is refused instead of removing every unused
+  volume** (found in a code review). `--until` said "only remove objects older than
+  this", but docker's `volume prune` has no age filter, so the volume step ignored it.
+  The combination now exits with a usage error before anything runs, and the help says
+  `--until` covers containers, images and the build cache. Scheduled prunes never
+  touch volumes and are unaffected.
 
 ## [0.16.3] — 2026-12-13
 

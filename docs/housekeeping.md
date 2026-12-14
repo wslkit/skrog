@@ -19,8 +19,10 @@ Steps run in the order that frees the most — containers first, so their images
 become unused, then images, then volumes and the BuildKit cache when asked. A
 failed step never stops the others; the exit code says whether all succeeded,
 and `--json` reports bytes reclaimed per step (see
-[cli-json.md](cli-json.md)). A runner's post-job step or a scheduled task is
-the natural caller:
+[cli-json.md](cli-json.md)). `--until` limits containers, images and the
+build cache; docker cannot prune volumes by age, so `--volumes` with `--until`
+is refused rather than removing every unused volume. A runner's post-job step
+or a scheduled task is the natural caller:
 
 ```powershell
 # after_script / post-job

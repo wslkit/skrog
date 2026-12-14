@@ -858,6 +858,10 @@ unused), then unused images; --build-cache and --volumes widen it. A failed step
 never stops the others. Acts on whatever docker currently targets — the local
 engine or the remote selected with `skrog remote use`.
 
+--until limits containers, images and the build cache. Docker cannot prune
+volumes by age, so --volumes with --until is refused rather than removing
+every unused volume.
+
   skrog prune --until 168h               # keep anything from the last week
   skrog prune --all --build-cache        # the full sweep after a job
 
@@ -871,9 +875,9 @@ flags:
   -json
     	emit machine-readable JSON
   -until duration
-    	only remove objects older than this, e.g. 168h (0 = any age)
+    	only remove containers, images and build cache older than this, e.g. 168h (0 = any age)
   -volumes
-    	also prune unused volumes — they hold data, so off by default
+    	also prune unused volumes, whatever their age — they hold data, so off by default; not with --until
 ```
 
 ## relocate

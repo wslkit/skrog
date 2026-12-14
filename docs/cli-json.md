@@ -448,7 +448,8 @@ Reclaims disk on whatever docker currently targets:
 - Exit `0` only when `failed` is `0`.
 - `--all` removes every unused image (default: dangling only); `--until 168h`
   keeps anything newer; `--build-cache` and `--volumes` widen the sweep
-  (volumes hold data, so off by default).
+  (volumes hold data, so off by default). `--volumes` with `--until` exits `2`
+  (usage) before anything runs, because docker cannot prune volumes by age.
 
 ## `skrog compact --json`
 

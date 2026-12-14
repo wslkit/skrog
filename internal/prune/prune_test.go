@@ -116,3 +116,21 @@ func TestRunSumsAndKeepsGoingOnFailure(t *testing.T) {
 		t.Errorf("total reclaimed = %d", res.ReclaimedBytes)
 	}
 }
+
+// --until with --volumes used to prune every unused volume whatever its age,
+// because docker's volume prune has no until filter, while the help promised
+// only older objects go.
+func TestValidateRefusesAnAgeLimitOnVolumes(t *testing.T) {
+	if err := (Options{Volumes: true, Until: 168 * time.Hour}).Validate(); !errors.Is(err, ErrVolumesByAge) {
+		t.Errorf("Volumes with Until: err = %v, want ErrVolumesByAge", err)
+	}
+	for _, o := range []Options{
+		{},
+		{Volumes: true},
+		{Until: 168 * time.Hour, All: true, BuildCache: true},
+	} {
+		if err := o.Validate(); err != nil {
+			t.Errorf("%+v: %v", o, err)
+		}
+	}
+}
