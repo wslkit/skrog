@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -35,6 +36,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -1000,7 +1002,10 @@ func stageDevContainer(t *testing.T, s *state) {
 // stock docker client over TCP+TLS — then confirm a client WITHOUT the signed
 // certificate is refused, which is the whole guarantee.
 func stageServeMTLS(t *testing.T, s *state) {
-	const addr = "127.0.0.1:52376"
+	// A port the system hands out now, not a fixed one: 52376 sat in Windows'
+	// ephemeral range, where any outgoing connection could be holding it, and a
+	// serve that cannot bind exits (run 49225441345).
+	addr := freeLoopbackAddr(t)
 
 	out, err := run(t, 60*time.Second, s.skrog, "serve", "cert",
 		"--state-dir", s.stateDir, "--host", "127.0.0.1")
@@ -1017,15 +1022,19 @@ func stageServeMTLS(t *testing.T, s *state) {
 	}
 
 	// Run the server in the background; it serves until killed.
+	// Its output is kept, and its exit watched, so a serve that dies says why
+	// instead of leaving 30 seconds of "connection refused".
 	srv := exec.Command(s.skrog, "serve", "--state-dir", s.stateDir, "--tcp", addr)
+	srvOut := &syncBuffer{}
+	srv.Stdout, srv.Stderr = srvOut, srvOut
 	if err := srv.Start(); err != nil {
 		t.Fatalf("starting skrog serve: %v", err)
 	}
+	exited := make(chan error, 1)
+	go func() { exited <- srv.Wait() }()
 	defer func() {
-		if srv.Process != nil {
-			srv.Process.Kill()
-		}
-		srv.Wait()
+		srv.Process.Kill()
+		<-exited
 	}()
 
 	// Poll the TLS endpoint until the listener is up (or give up).
@@ -1039,8 +1048,16 @@ func stageServeMTLS(t *testing.T, s *state) {
 		if err == nil {
 			break
 		}
+		select {
+		case werr := <-exited:
+			exited <- werr // the deferred cleanup waits on it too
+			t.Fatalf("skrog serve --tcp %s exited before the engine answered (%v); its output:\n%s",
+				addr, werr, srvOut)
+		default:
+		}
 		if time.Now().After(deadline) {
-			t.Fatalf("docker over mutual TLS never succeeded: %v\n%s", err, verOut)
+			t.Fatalf("docker over mutual TLS never succeeded: %v\n%s\nskrog serve output:\n%s",
+				err, verOut, srvOut)
 		}
 		time.Sleep(time.Second)
 	}
@@ -1083,6 +1100,40 @@ func stageServeMTLS(t *testing.T, s *state) {
 		t.Errorf("remote test did not report server version %q:\n%s", verOut, out)
 	}
 	t.Logf("remote client round trip through context skrog-e2e-loop OK")
+}
+
+// freeLoopbackAddr asks the system for a loopback port nothing holds, then
+// releases it for the caller. Another process could take it in between, but
+// that window is milliseconds, where a fixed port in the ephemeral range can
+// be held for the whole run.
+func freeLoopbackAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("finding a free loopback port: %v", err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	return addr
+}
+
+// syncBuffer is a bytes.Buffer a child process can write to while the test
+// reads it.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 // stageDockerCLIBundle proves `skrog cli install` (#66) fetches and installs
