@@ -15,8 +15,9 @@ import (
 // creates the disk WSL would create, so the checksum and the post-import
 // verification both run for real.
 type fakeWSL struct {
-	imported, unregistered bool
-	importErr              error
+	imported, unregistered   bool
+	exportErr, unregisterErr error
+	importErr                error
 	// importSkipsDisk makes Import "succeed" without producing a disk, the
 	// shape that must still be caught as an orphan.
 	importSkipsDisk bool
@@ -26,6 +27,9 @@ type fakeWSL struct {
 
 func (f *fakeWSL) Status(context.Context) (wsl.Status, error) { return wsl.Status{}, nil }
 func (f *fakeWSL) Export(_ context.Context, _, path string) error {
+	if f.exportErr != nil {
+		return f.exportErr
+	}
 	return os.WriteFile(path, []byte("fake distro filesystem tarball"), 0o644)
 }
 
@@ -43,8 +47,14 @@ func (f *fakeWSL) Import(_ context.Context, _, installDir, _ string) error {
 	return os.WriteFile(filepath.Join(installDir, DiskName), []byte("disk"), 0o644)
 }
 
-func (f *fakeWSL) Unregister(context.Context, string) error { f.unregistered = true; return nil }
-func (f *fakeWSL) Terminate(context.Context, string) error  { return nil }
+func (f *fakeWSL) Unregister(context.Context, string) error {
+	if f.unregisterErr != nil {
+		return f.unregisterErr
+	}
+	f.unregistered = true
+	return nil
+}
+func (f *fakeWSL) Terminate(context.Context, string) error { return nil }
 func (f *fakeWSL) List(context.Context) ([]wsl.Distro, error) {
 	return f.list, nil
 }
@@ -270,11 +280,56 @@ func TestFailedImportReportsHowToRecover(t *testing.T) {
 	if !strings.Contains(orphan.Error(), "wsl --import") {
 		t.Error("the error must spell out the recovery command")
 	}
-	if h.committed != "" {
-		t.Error("a failed move must not record the new data dir")
+	// The recovery command imports into the new dir, so the manifest must
+	// already name it; otherwise following the recovery leaves a manifest
+	// pointing at a directory with no disk.
+	if h.committed != h.to {
+		t.Errorf("committed %q after an orphaning failure, want the recovery's dir %q", h.committed, h.to)
+	}
+	if !strings.Contains(orphan.Error(), "wsl --import skrog-engine "+h.to) {
+		t.Errorf("the recovery must import into the recorded dir:\n%s", orphan)
 	}
 	if rep.Restarted {
 		t.Error("a failed move must not claim it restarted the engine")
+	}
+}
+
+// A restore that fails before it unregisters anything leaves the old engine
+// where it was. Calling that an orphan told the user the distro was removed
+// and printed a `wsl --import` that fails on the name still registered.
+func TestRestoreRefusedBeforeUnregisterSaysTheEngineIsUnchanged(t *testing.T) {
+	h := newHarness(t, roomy)
+	h.w.unregisterErr = errors.New("wsl: the distro is in use")
+	h.w.list = []wsl.Distro{{Name: "skrog-engine", State: "Stopped", Version: 2}}
+
+	_, err := h.r.Run(context.Background(), h.opts())
+	var orphan *ErrOrphaned
+	if errors.As(err, &orphan) {
+		t.Fatalf("got ErrOrphaned for an engine that was never removed:\n%v", err)
+	}
+	var stopped *ErrStopped
+	if !errors.As(err, &stopped) {
+		t.Fatalf("got %T %v, want ErrStopped", err, err)
+	}
+	if stopped.Dir != h.from || !strings.Contains(err.Error(), "unchanged at "+h.from) {
+		t.Errorf("the error must say the engine is still at %s:\n%v", h.from, err)
+	}
+	if h.committed != "" || h.w.imported {
+		t.Error("nothing past the refused unregister may run")
+	}
+}
+
+func TestFailedExportSaysTheEngineIsStopped(t *testing.T) {
+	h := newHarness(t, roomy)
+	h.w.exportErr = errors.New("wsl: disk full")
+
+	_, err := h.r.Run(context.Background(), h.opts())
+	var stopped *ErrStopped
+	if !errors.As(err, &stopped) || !strings.Contains(err.Error(), "and stopped") {
+		t.Fatalf("got %v, want ErrStopped saying the engine is stopped", err)
+	}
+	if h.w.unregistered || h.committed != "" {
+		t.Error("the engine was touched")
 	}
 }
 
@@ -370,11 +425,17 @@ func TestRunKeepsTheArchiveWhenTheRestartFails(t *testing.T) {
 		t.Fatal("Run succeeded despite the engine failing to start at the new location")
 	}
 
+	// Not an orphan: the distro is registered at the new dir and recorded
+	// there, so a bare `wsl --import` would fail on the existing name.
 	var orph *ErrOrphaned
-	if !errors.As(err, &orph) {
-		t.Fatalf("error is %T, want *ErrOrphaned so the user is told where the data is: %v", err, err)
+	if errors.As(err, &orph) {
+		t.Fatalf("got ErrOrphaned for an engine that is registered at the new dir:\n%v", err)
 	}
-	archive := orph.Archive
+	var sf *ErrStartFailed
+	if !errors.As(err, &sf) {
+		t.Fatalf("error is %T, want *ErrStartFailed so the user is told where the data is: %v", err, err)
+	}
+	archive := sf.Archive
 	if archive == "" {
 		archive = rep.ArchiveKept
 	}
@@ -384,7 +445,12 @@ func TestRunKeepsTheArchiveWhenTheRestartFails(t *testing.T) {
 	if _, statErr := os.Stat(archive); statErr != nil {
 		t.Errorf("the archive was deleted before the engine was proven to start: %v", statErr)
 	}
-	if !strings.Contains(err.Error(), "wsl --import") {
-		t.Errorf("the message is not a recovery procedure:\n%s", err)
+	if h.committed != h.to {
+		t.Errorf("committed %q, want %q: the move itself completed", h.committed, h.to)
+	}
+	msg := err.Error()
+	u, i := strings.Index(msg, "wsl --unregister skrog-engine"), strings.Index(msg, "wsl --import skrog-engine "+h.to)
+	if u < 0 || i < 0 || u > i {
+		t.Errorf("the recovery must unregister the new distro before importing over it:\n%s", msg)
 	}
 }

@@ -12,6 +12,17 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`skrog relocate`'s errors now say what actually happened** (found in a code
+  review). A `--fast` that fell back to the export after stopping the engine, then
+  found too little space, said "Nothing was changed" about an engine it had left
+  stopped. Every failed import was reported as "the engine distro was removed", even
+  when it failed before anything was removed, and a `--restart` that failed at the new
+  location printed a `wsl --import` that fails, because the distro is still
+  registered there. Each case now gets its own message and recovery, and after a real
+  failed import the manifest names the directory the printed command imports into.
+
 ## [0.16.3] — 2026-12-13
 
 A fix release with three security fixes from a code review. `allow-registries` now
