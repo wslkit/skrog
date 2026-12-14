@@ -12,6 +12,14 @@ useful than saying where the real one is.
 
 ## [Unreleased]
 
+## [0.16.3] — 2026-12-13
+
+A fix release with three security fixes from a code review. `allow-registries` now
+refuses `docker import <URL>`, Event Log audit records carry the writer's SID, and
+release builds no longer honour the upgrade test override. A leftover lock file from a power cut no
+longer stops `skrog start`, a hung WSL can no longer freeze the supervisor, and `skrog
+upgrade --apply` now restarts named engines' supervisors too.
+
 ### Security
 
 - **`allow-registries` now refuses `docker import <URL>`** (found in a code review). The
@@ -2055,7 +2063,8 @@ Below are not ours, but you will hit them.
   both preserved. If you use the wslc backend with non-root containers, this
   is a reason to update WSL. The distro backend was never affected.
 
-[Unreleased]: https://github.com/wslkit/skrog/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/wslkit/skrog/compare/v0.16.3...HEAD
+[0.16.3]: https://github.com/wslkit/skrog/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/wslkit/skrog/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/wslkit/skrog/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/wslkit/skrog/compare/v0.15.1...v0.16.0
