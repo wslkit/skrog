@@ -85,8 +85,19 @@ env:
 
 jobs:
   acceptance:
-    name: acceptance suite (windows-latest)
+    name: acceptance suite (${{ matrix.part }})
     runs-on: windows-latest
+    # Two runners. The stages that run `wsl --shutdown` get their own,
+    # because on a hosted runner that command sometimes never returns and
+    # wedges every wsl.exe call after it; in one sequence that also cost the
+    # uninstall and leftover checks every time. Each run installs and
+    # uninstalls on its own (see stagePart in test/e2e).
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [main, shutdown]
+    env:
+      SKROG_E2E_PART: ${{ matrix.part }}
     # The suite's own default is 30m; this bounds the job around it including
     # the rootfs download, rather than letting a wedged stage burn six hours.
     timeout-minutes: 60
@@ -152,7 +163,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-log
+          name: e2e-log-${{ matrix.part }}
           # state-logs/ is the supervisor's own logs, copied out of the suite's
           # state dir before teardown removes it (#556).
           path: |

@@ -95,69 +95,76 @@ func TestAcceptance(t *testing.T) {
 		t.Skip("no docker CLI found on PATH or in the usual install locations")
 	}
 
+	// part says which run a stage belongs to when SKROG_E2E_PART splits the
+	// suite; see selectStages.
 	stages := []struct {
 		name string
 		fn   func(t *testing.T, s *state)
+		part stagePart
 	}{
-		{"Baselines", stageBaselines},
-		{"BuildSkrog", stageBuild},
-		{"InstallFromPublishedRelease", stageInstall},
-		{"EnableAuditLog", stageEnableAudit},
-		{"EnableHostCAImport", stageEnableHostCAs},
-		{"StartProxy", stageProxy},
-		{"StatusNamesTheServedEndpoint", stageStatusEndpoint},
-		{"DoctorReportsHealthy", stageDoctor},
-		{"DoctorBundleCollectsAndRedacts", stageDoctorBundle},
-		{"RunnerCheckReports", stageRunnerCheck},
-		{"DeclarativeExportAndConverge", stageDeclarative},
-		{"EngineLockReflectsInstall", stageLock},
-		{"AirGapBundlePacksRootfs", stageAirGap},
-		{"HelloWorld", stageHelloWorld},
-		{"PrewarmPullsPinnedImages", stagePrewarm},
-		{"AuditLogRecordsCalls", stageAudit},
-		{"AuditTogglesWithoutARestart", stageAuditToggle},
-		{"HostCAsImportedIntoEngine", stageHostCAs},
-		{"BindMountReadThroughContainer", stageBindMount},
-		{"PublishedPortReachableFromWindows", stagePublishedPort},
-		{"PublishScopeLANRelaysAndDoctorNamesHolders", stagePublishScopeLAN},
-		{"EnginePipeMountsAsDockerSocket", stageSocketMount},
-		{"TestcontainersAgainstTheEngine", stageTestcontainers},
-		{"ActRunsAWorkflowLocally", stageAct},
-		{"GitLabPipelineRunsLocally", stageGitLabCILocal},
-		{"DaggerPipelineRuns", stageDagger},
-		{"BuildCacheExportsAndImports", stageBuildCache},
-		{"KindClusterServesFromWindows", stageKind},
-		{"ExecInRunningContainer", stageExec},
-		{"StdinPipeIntoContainer", stageStdinPipe},
-		{"LogsFollowStreams", stageLogsFollow},
-		{"ComposeStack", stageCompose},
-		{"DevContainerUpThroughPipe", stageDevContainer},
-		{"DockerCLIBundleInstalls", stageDockerCLIBundle},
-		{"GPUPassthroughIfPresent", stageGPU},
-		{"PruneReclaimsAndReports", stagePrune},
-		{"WSLIntegrateSharesEngine", stageWSLIntegrate},
-		{"MigrateFromDesktop", stageMigrate},
-		{"EngineConfigValidatesAndApplies", stageEngineConfig},
-		{"NetworkProfilesSwitchEngineConfig", stageProfiles},
-		{"LifecycleHooksFire", stageHooks},
-		{"IdleStopAndOnDemandWake", stageIdle},
-		{"InterruptedClientDoesNotWedgeBridge", stageInterrupt},
-		{"SupervisorRestartReplacesTheProcess", stageSupervisorRestart},
-		{"VsockPathServedEverything", stageVsockServed},
-		{"RemoteEngineOverMutualTLS", stageServeMTLS},
-		{"EngineSnapshotSaveAndList", stageSnapshot},
-		{"UpgradeReportsCurrentAfterInstall", stageUpgradeCheck},
-		{"UpgradeApplyRestartsTheSupervisor", stageUpgradeApply},
-		{"PerWorkspaceEngineIsIsolated", stageTargets},
+		{"Baselines", stageBaselines, partBoth},
+		{"BuildSkrog", stageBuild, partBoth},
+		{"InstallFromPublishedRelease", stageInstall, partBoth},
+		{"EnableAuditLog", stageEnableAudit, partMain},
+		{"EnableHostCAImport", stageEnableHostCAs, partMain},
+		{"StartProxy", stageProxy, partBoth},
+		{"StatusNamesTheServedEndpoint", stageStatusEndpoint, partMain},
+		{"DoctorReportsHealthy", stageDoctor, partMain},
+		{"DoctorBundleCollectsAndRedacts", stageDoctorBundle, partMain},
+		{"RunnerCheckReports", stageRunnerCheck, partMain},
+		{"DeclarativeExportAndConverge", stageDeclarative, partMain},
+		{"EngineLockReflectsInstall", stageLock, partMain},
+		{"AirGapBundlePacksRootfs", stageAirGap, partMain},
+		{"HelloWorld", stageHelloWorld, partMain},
+		{"PrewarmPullsPinnedImages", stagePrewarm, partMain},
+		{"AuditLogRecordsCalls", stageAudit, partMain},
+		{"AuditTogglesWithoutARestart", stageAuditToggle, partMain},
+		{"HostCAsImportedIntoEngine", stageHostCAs, partMain},
+		{"BindMountReadThroughContainer", stageBindMount, partMain},
+		{"PublishedPortReachableFromWindows", stagePublishedPort, partMain},
+		{"PublishScopeLANRelaysAndDoctorNamesHolders", stagePublishScopeLAN, partMain},
+		{"EnginePipeMountsAsDockerSocket", stageSocketMount, partMain},
+		{"TestcontainersAgainstTheEngine", stageTestcontainers, partMain},
+		{"ActRunsAWorkflowLocally", stageAct, partMain},
+		{"GitLabPipelineRunsLocally", stageGitLabCILocal, partMain},
+		{"DaggerPipelineRuns", stageDagger, partMain},
+		{"BuildCacheExportsAndImports", stageBuildCache, partMain},
+		{"KindClusterServesFromWindows", stageKind, partMain},
+		{"ExecInRunningContainer", stageExec, partMain},
+		{"StdinPipeIntoContainer", stageStdinPipe, partMain},
+		{"LogsFollowStreams", stageLogsFollow, partMain},
+		{"ComposeStack", stageCompose, partMain},
+		{"DevContainerUpThroughPipe", stageDevContainer, partMain},
+		{"DockerCLIBundleInstalls", stageDockerCLIBundle, partMain},
+		{"GPUPassthroughIfPresent", stageGPU, partMain},
+		{"PruneReclaimsAndReports", stagePrune, partMain},
+		{"WSLIntegrateSharesEngine", stageWSLIntegrate, partMain},
+		{"MigrateFromDesktop", stageMigrate, partMain},
+		{"EngineConfigValidatesAndApplies", stageEngineConfig, partMain},
+		{"NetworkProfilesSwitchEngineConfig", stageProfiles, partMain},
+		{"LifecycleHooksFire", stageHooks, partMain},
+		{"IdleStopAndOnDemandWake", stageIdle, partMain},
+		{"InterruptedClientDoesNotWedgeBridge", stageInterrupt, partMain},
+		{"SupervisorRestartReplacesTheProcess", stageSupervisorRestart, partMain},
+		{"VsockPathServedEverything", stageVsockServed, partMain},
+		{"RemoteEngineOverMutualTLS", stageServeMTLS, partMain},
+		{"EngineSnapshotSaveAndList", stageSnapshot, partMain},
+		{"UpgradeReportsCurrentAfterInstall", stageUpgradeCheck, partMain},
+		{"UpgradeApplyRestartsTheSupervisor", stageUpgradeApply, partMain},
+		{"PerWorkspaceEngineIsIsolated", stageTargets, partMain},
 		// Late on purpose: it runs `wsl --shutdown`, which takes every distro
 		// on the machine down, so everything that wants a warm one has gone
 		// first (#465).
-		{"EmulationSurvivesAShutdown", stageEmulation},
+		{"EmulationSurvivesAShutdown", stageEmulation, partShutdown},
 		// Also runs `wsl --shutdown`, twice, and edits ~/.wslconfig (#641).
-		{"VirtiofsOwnershipRecorded", stageVirtiofsOwnership},
-		{"Uninstall", stageUninstall},
-		{"NothingLeftBehind", stageClean},
-		{"DockerDesktopStillWorks", stageDesktopIntact},
+		{"VirtiofsOwnershipRecorded", stageVirtiofsOwnership, partShutdown},
+		{"Uninstall", stageUninstall, partBoth},
+		{"NothingLeftBehind", stageClean, partBoth},
+		{"DockerDesktopStillWorks", stageDesktopIntact, partMain},
+	}
+	part := os.Getenv("SKROG_E2E_PART")
+	if !validPart(part) {
+		t.Fatalf("SKROG_E2E_PART=%q: want main, shutdown, or unset for the whole suite", part)
 	}
 
 	// Teardown runs even on failure, so a broken run does not strand a distro.
@@ -169,10 +176,45 @@ func TestAcceptance(t *testing.T) {
 	})
 
 	for _, st := range stages {
+		if !st.part.runsIn(part) {
+			continue
+		}
 		if !t.Run(st.name, func(t *testing.T) { st.fn(t, s) }) {
 			t.Fatalf("stage %s failed; skipping the rest", st.name)
 		}
 	}
+}
+
+// stagePart splits the suite in two on CI (SKROG_E2E_PART), so the stages that
+// run `wsl --shutdown` get a runner of their own.
+//
+// The reason is a hosted-runner fault, not a Skrog one: `wsl --shutdown`
+// sometimes never returns there, and every wsl.exe call after it hangs too.
+// In one sequence that cost every stage after the shutdown -- Uninstall and
+// NothingLeftBehind among them, the checks that uninstalling leaves nothing
+// behind -- several times a day. Split, a wedge costs only the shutdown
+// run, and the main run still uninstalls and checks for leftovers.
+//
+// Unset runs everything in one sequence, as before, which is what a local
+// run wants.
+type stagePart int
+
+const (
+	partMain     stagePart = iota // the main run only (the default)
+	partShutdown                  // the shutdown run only
+	partBoth                      // setup and teardown, in both
+)
+
+func validPart(p string) bool { return p == "" || p == "main" || p == "shutdown" }
+
+func (sp stagePart) runsIn(part string) bool {
+	switch part {
+	case "main":
+		return sp != partShutdown
+	case "shutdown":
+		return sp != partMain
+	}
+	return true
 }
 
 // run executes a command and returns trimmed combined output.
