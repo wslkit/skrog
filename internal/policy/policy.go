@@ -442,18 +442,24 @@ func bindSources(hc map[string]any) []string {
 // bindSource extracts the host side of a "src:dst[:opts]" bind. A Windows
 // source carries its own colon (C:\src), so the split cannot simply take the
 // first field.
+//
+// A drive is a letter, a colon and a separator, exactly as the bridge's
+// rewrite reads it (winpath.splitBindSource): the rule must judge the source
+// the engine will actually be given. Taking any one-character first field for
+// a drive read "/:/host:ro" as the source "/:/host" rather than "/".
 func bindSource(b string) string {
-	parts := strings.Split(b, ":")
-	switch {
-	case len(parts) < 2:
-		return ""
-	case len(parts[0]) == 1 && len(parts) >= 3:
-		// Drive letter: "C:\src:/dst" -> "C:\src".
-		return parts[0] + ":" + parts[1]
-	default:
-		return parts[0]
+	off := 0
+	if len(b) >= 3 && isDriveLetter(b[0]) && b[1] == ':' && (b[2] == '\\' || b[2] == '/') {
+		off = 2
 	}
+	i := strings.Index(b[off:], ":")
+	if i < 0 {
+		return ""
+	}
+	return b[:off+i]
 }
+
+func isDriveLetter(c byte) bool { return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' }
 
 // underAny reports whether a path sits under one of the allowed roots. Compared
 // case-insensitively with separators normalized, because these are Windows
