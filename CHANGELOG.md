@@ -64,6 +64,14 @@ useful than saying where the real one is.
   arguments now shows each distro's transport. `skrog upgrade` adds `skrog-relay`
   to an install that lacks it. The engine idles more readily when every integrated
   distro is gated, since their connections now count at the pipe.
+- **The engine socket is shared at `/mnt/wsl` only while a distro uses
+  `wsl-integrate --raw-socket`** (#656). It used to be published on every engine
+  start, so any process in any of your WSL distros could reach the engine past the
+  policy gate and the audit log, integrated or not. Integrating with `--raw-socket`
+  publishes it at once and removing the last such distro withdraws it. A distro
+  integrated before this release counts as raw, so it keeps working. Anything else
+  that used `/mnt/wsl/<distro>/docker.sock` directly should integrate that distro
+  with `--raw-socket`, or better, without it.
 - **`skrog doctor --report` masks secrets and your Windows user name** (#658), with the
   same redaction as the bundle, since it is pasted into public issues. `--keep-paths`
   keeps the user name.

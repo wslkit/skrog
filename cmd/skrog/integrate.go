@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -35,10 +36,11 @@ policy, audit log and idle wake apply. It installs skrog-relay in the distro
 through WSL interop once per connection, about 70 ms each. Interop must be on
 in that distro.
 
---raw-socket instead points DOCKER_HOST at the engine socket shared at
-/mnt/wsl: no per-connection cost and no interop needed, but no policy, no
-audit, any user in the distro can use it, and it cannot wake an idle-stopped
-engine (run `+"`skrog start`"+` first, or keep idle-timeout off).
+--raw-socket instead points DOCKER_HOST at the engine socket, which Skrog
+shares at /mnt/wsl only while some distro is integrated this way: no
+per-connection cost and no interop needed, but no policy, no audit, every
+process in every one of your distros can reach it, and it cannot wake an
+idle-stopped engine (run `+"`skrog start`"+` first, or keep idle-timeout off).
 
 Both write %s.
 
@@ -86,6 +88,8 @@ Exit codes: 0 ok, %d error, %d usage.
 			fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 			return exitError
 		}
+		// The last raw-socket integration gone withdraws the /mnt/wsl share.
+		syncSocketShare(ctx, opts, log)
 		fmt.Printf("%s unwired; open a new shell there for it to take effect\n", target)
 		return exitOK
 	}
@@ -99,6 +103,9 @@ Exit codes: 0 ok, %d error, %d usage.
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
 	}
+	// Publishes the share for a raw integration, or withdraws it when this
+	// distro was the last raw one and is now gated.
+	syncSocketShare(ctx, opts, log)
 	how := "through Skrog: policy, audit log and idle wake apply"
 	if *raw {
 		how = "over the raw engine socket: Skrog's policy, audit log and idle wake do not apply"
@@ -113,6 +120,17 @@ Open a new shell in it and docker just works:
 Undo anytime with: skrog wsl-integrate --remove %s
 `, target, how, target, target)
 	return exitOK
+}
+
+// syncSocketShare makes the engine's /mnt/wsl share match the recorded
+// integrations now, rather than at the next engine start. The share exists
+// only while some distro is integrated with --raw-socket (#656).
+func syncSocketShare(ctx context.Context, opts provision.Options, log *slog.Logger) {
+	p := &provision.Provisioner{Logger: log}
+	if d, ok := resolveDistro(p, opts); ok {
+		opts.Distro = d
+		p.SyncSocketShare(ctx, opts)
+	}
 }
 
 // integrateDistro wires one distro, gated unless raw.

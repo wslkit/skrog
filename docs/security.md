@@ -34,11 +34,12 @@ Consequences worth understanding:
 - `/mnt/wsl` is a tmpfs shared across *all of your own* WSL distros within one
   utility VM. It is not reachable by other Windows users or by the host
   network — the boundary is your own WSL environment.
-- **The shared socket is published whether or not you integrate**, so the
-  gated transport is the route docker takes, not a wall: a process in any of
-  your distros that goes looking for `/mnt/wsl/<distro>/docker.sock` still
-  finds it. Treat it like `wsl -d <engine distro> -u root`, another way around
-  the gate that only your own WSL environment has.
+- **The shared socket exists only while a distro uses `--raw-socket`.** Then
+  it is there for every process in every one of your distros, integrated or
+  not, past the gate and the audit log. With only gated integrations, or none,
+  Skrog does not publish it, and the engine's own socket keeps dockerd's
+  `0660`. What remains is `wsl -d <engine distro> -u root`, a way around the
+  gate that only your own WSL environment has.
 - **A distro you integrate becomes root-equivalent to the engine**, and thus to
   your Windows files via drvfs. If you deliberately harden a distro as a
   sandbox (interop and automount disabled), integrating it **voids that

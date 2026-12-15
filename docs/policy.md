@@ -116,9 +116,10 @@ because it is the sentence a security team would have relied on:
   the user's own WSL installation, so `wsl -d <distro> -u root` reaches
   `/var/run/docker.sock` with nothing in the way. `skrog proxy
   --no-path-translation` serves the pipe with the HTTP layer, gate included,
-  switched off. The engine socket is shared at `/mnt/wsl/<distro>/docker.sock`,
-  mode `0666`, to every distro of yours: `skrog wsl-integrate` routes docker
-  through the gate by default, but `--raw-socket` points it at that share.
+  switched off. `skrog wsl-integrate --raw-socket` shares the engine socket
+  at `/mnt/wsl/<distro>/docker.sock`, mode `0666`, to every distro of yours
+  for as long as any distro is integrated that way. The default integration
+  goes through the gate, and with no raw-socket integration there is no share.
 
 What the machine layer honestly is: **tamper-evident fleet configuration,
 enforced at the pipe.** It stops a user from casually loosening the rules by

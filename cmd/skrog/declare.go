@@ -150,6 +150,7 @@ func applySkrogFile(ctx context.Context, f skrogfile.File, opts provision.Option
 			}
 			log.Info("wired integration", "distro", d)
 		}
+		syncSocketShare(ctx, opts, log)
 	}
 
 	// A named engine (#539) is never autostarted by default: it starts when

@@ -93,6 +93,12 @@ func (m *Manager) Integrate(ctx context.Context, target, engineDistro, socketPat
 	if err := m.writeProfile(ctx, target, content); err != nil {
 		return err
 	}
+	// A distro switching from the gated transport keeps no relay: one left
+	// running would go on serving the gated socket to any shell that still
+	// has it in DOCKER_HOST, which is not what the user just chose.
+	if _, err := m.WSL.Exec(ctx, target, "root", "sh", "-c", stopRelayScript); err != nil {
+		return fmt.Errorf("removing skrog-relay from %s: %w", target, err)
+	}
 	if err := m.record(target, true, false); err != nil {
 		return err
 	}
@@ -193,11 +199,15 @@ func (m *Manager) writeProfile(ctx context.Context, target, content string) erro
 	return nil
 }
 
-// removeScript undoes either transport. It stops any relay still running,
-// found by its executable since pkill is not in every distro, then deletes
-// the script and the relay. A relay removes its own socket when stopped.
-const removeScript = `for p in /proc/[0-9]*; do [ "$(readlink "$p/exe" 2>/dev/null)" = ` + RelayPath +
-	` ] && kill "${p#/proc/}" 2>/dev/null; done; rm -f ` + ProfilePath + `; rm -rf ` + RelayDir
+// stopRelayScript stops every skrog-relay running in the distro and deletes
+// it. Processes are found by executable, since pkill is not in every distro;
+// one whose file was replaced by a reinstall reads as "... (deleted)". A
+// relay removes its own socket when stopped.
+const stopRelayScript = `for p in /proc/[0-9]*; do case "$(readlink "$p/exe" 2>/dev/null)" in "` +
+	RelayPath + `"|"` + RelayPath + ` (deleted)") kill "${p#/proc/}" 2>/dev/null;; esac; done; rm -rf ` + RelayDir
+
+// removeScript undoes either transport: the relay, then the script.
+const removeScript = stopRelayScript + `; rm -f ` + ProfilePath
 
 // Remove unwires a distro. A distro that is already clean — or no longer
 // exists — counts as success: the user asked for a state, not an action.

@@ -16,6 +16,7 @@ import (
 	"github.com/wslkit/skrog/internal/engineconfig"
 	"github.com/wslkit/skrog/internal/gpu"
 	"github.com/wslkit/skrog/internal/gui"
+	"github.com/wslkit/skrog/internal/integrate"
 	"github.com/wslkit/skrog/internal/regcache"
 	"github.com/wslkit/skrog/internal/release"
 	"github.com/wslkit/skrog/internal/rootfsverify"
@@ -939,9 +940,14 @@ func SharedSocketPath(distro string) string {
 	return "/mnt/wsl/" + distro + "/docker.sock"
 }
 
-// shareEngineSocket publishes the engine socket at SharedSocketPath,
-// best-effort: sharing is Desktop-parity plumbing for wsl-integrate, and its
-// failure must not fail an engine start. The path travels as a positional
+// shareEngineSocket publishes the engine socket at SharedSocketPath when a
+// distro is integrated with `wsl-integrate --raw-socket`, and withdraws it
+// otherwise (#656). The default, gated integration reaches the engine
+// through skrog.exe and the supervisor's pipe; a share nothing needs would
+// only be a way around the policy gate and the audit log for every process
+// in every one of the user's distros.
+//
+// Best-effort: its failure must not fail an engine start. The path travels as a positional
 // parameter, never spliced into the script, so a hostile distro name cannot
 // inject shell. A stale share from a previous engine run (the bind outlives
 // the distro in the VM's tmpfs) is unmounted first.
@@ -956,6 +962,10 @@ func SharedSocketPath(distro string) string {
 // /var/run/docker.sock (which only root touches inside the engine distro) is
 // affected too, which is immaterial there.
 func (p *Provisioner) shareEngineSocket(ctx context.Context, opts Options) {
+	if !p.shareWanted(opts) {
+		p.unshareEngineSocket(ctx, opts)
+		return
+	}
 	const script = `dir=$(dirname "$1") && mkdir -p "$dir" && ` +
 		`{ umount "$1" 2>/dev/null || true; } && rm -f "$1" && touch "$1" && ` +
 		`mount --bind /var/run/docker.sock "$1" && chmod 0666 "$1"`
@@ -963,6 +973,48 @@ func (p *Provisioner) shareEngineSocket(ctx context.Context, opts Options) {
 		"sh", "-c", script, "sh", SharedSocketPath(opts.Distro)); err != nil {
 		p.logger().Debug("engine socket not shared to /mnt/wsl", "error", err)
 	}
+}
+
+// shareWanted is whether any recorded integration uses the raw socket. An
+// integration recorded before transports were (#656) counts as raw, which is
+// what it is. A record that cannot be read shares rather than not: failing
+// closed would break docker in a raw-integrated distro over a state-file
+// problem, while failing open only keeps the behaviour of every release
+// before this one.
+func (p *Provisioner) shareWanted(opts Options) bool {
+	if opts.StateDir == "" {
+		return true
+	}
+	raw, err := (&integrate.Manager{StateDir: opts.StateDir}).RawCount()
+	if err != nil {
+		p.logger().Warn("cannot read integrations; sharing the engine socket as before", "error", err)
+		return true
+	}
+	return raw > 0
+}
+
+// unshareEngineSocket withdraws the share, and gives the engine's own socket
+// back its 0660: the share's chmod went to that same inode. A no-op when
+// there is nothing shared.
+func (p *Provisioner) unshareEngineSocket(ctx context.Context, opts Options) {
+	const script = `[ -e "$1" ] || exit 0; umount "$1" 2>/dev/null; rm -f "$1"; ` +
+		`rmdir "$(dirname "$1")" 2>/dev/null; chmod 0660 /var/run/docker.sock 2>/dev/null; true`
+	if _, err := p.wsl().Exec(ctx, opts.Distro, "root",
+		"sh", "-c", script, "sh", SharedSocketPath(opts.Distro)); err != nil {
+		p.logger().Debug("could not withdraw the /mnt/wsl share", "error", err)
+	}
+}
+
+// SyncSocketShare applies the share decision now, for `wsl-integrate` after it
+// changes an integration: publishing for a new raw-socket integration,
+// withdrawing after the last one goes. Only on a running engine, since exec
+// would boot a stopped one (#82); the next start decides anyway.
+func (p *Provisioner) SyncSocketShare(ctx context.Context, opts Options) {
+	opts = opts.withDefaults()
+	if running, err := p.engineRunning(ctx, opts); err != nil || !running {
+		return
+	}
+	p.shareEngineSocket(ctx, opts)
 }
 
 // agentBinaries are the in-distro agent's names, newest first.

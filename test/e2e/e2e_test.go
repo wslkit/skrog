@@ -2140,9 +2140,11 @@ func stageIdle(t *testing.T, s *state) {
 }
 
 func stageWSLIntegrate(t *testing.T, s *state) {
-	// #42 end to end, against a real second distro: the engine socket is
-	// shared VM-wide at /mnt/wsl/<distro>/docker.sock, wsl-integrate wires a
-	// target distro's DOCKER_HOST to it, --remove unwires cleanly.
+	// #42 and #656 end to end, against a real second distro: wsl-integrate
+	// wires a target distro through the gated relay by default, or through
+	// the engine socket shared at /mnt/wsl/<distro>/docker.sock with
+	// --raw-socket, which is the only time that share exists; --remove
+	// unwires cleanly and withdraws it.
 	list, _ := run(t, 30*time.Second, "wsl.exe", "--list", "--quiet")
 	if !strings.Contains(strings.ReplaceAll(list, "\x00", ""), "Ubuntu") {
 		t.Skip("no Ubuntu distro to integrate against")
@@ -2154,19 +2156,50 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 		t.Skip("Ubuntu already has a skrog integration; not touching it")
 	}
 
-	// The engine's socket must be visible from the OTHER distro — that is
-	// the whole point of the /mnt/wsl bind.
+	// The engine socket is shared at /mnt/wsl only while a distro uses
+	// --raw-socket (#656): nothing is integrated yet, so it must be absent.
 	sock := "/mnt/wsl/" + distro + "/docker.sock"
+	shared := func() bool {
+		_, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu", "--", "test", "-e", sock)
+		return err == nil
+	}
+	if shared() {
+		t.Errorf("%s is shared with no raw-socket integration", sock)
+	}
+	_, curlErr := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu", "--", "sh", "-c", "command -v curl")
+
+	// The default transport is gated: skrog-relay in Ubuntu, through
+	// skrog.exe and this suite's supervisor. A login shell must start the
+	// relay and reach the engine through it, with no share in sight.
+	out, err := run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "Ubuntu")
+	must(t, out, err, "skrog wsl-integrate Ubuntu")
+	defer run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "--remove", "Ubuntu")
+	if out, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
+		"--", "cat", "/etc/profile.d/skrog.sh"); err != nil || !strings.Contains(out, "skrog-relay") {
+		t.Errorf("gated profile script wrong or missing (%v):\n%s", err, out)
+	}
+	if curlErr == nil {
+		out, err := run(t, time.Minute, "wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc",
+			`curl -s --max-time 30 --unix-socket "${DOCKER_HOST#unix://}" http://localhost/_ping`)
+		if err != nil || out != "OK" {
+			t.Errorf("engine ping through the gated relay = %q (%v); want OK", out, err)
+		}
+	}
+	if shared() {
+		t.Errorf("%s is shared although Ubuntu is gated", sock)
+	}
+
+	// --raw-socket publishes the share at once, and it must answer as the
+	// ORDINARY user (not root): the point of the raw transport is
+	// docker-without-sudo, which needs the 0666 the provisioner sets. A dead
+	// inode also passes test -S, so the ping is the real check.
+	out, err = run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "--raw-socket", "Ubuntu")
+	must(t, out, err, "skrog wsl-integrate --raw-socket Ubuntu")
 	if out, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
 		"--", "test", "-S", sock); err != nil {
-		t.Fatalf("shared socket %s not visible from Ubuntu: %v\n%s", sock, err, out)
+		t.Errorf("shared socket %s not visible from Ubuntu after --raw-socket: %v\n%s", sock, err, out)
 	}
-	// And it must actually answer, as the ORDINARY user (not root): the point
-	// of the share is docker-without-sudo, which needs the 0666 the
-	// provisioner sets. A dead inode also passes test -S, so this is the real
-	// check. Skip only when curl is genuinely absent (exit 127), not when it
-	// runs and fails.
-	if _, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu", "--", "sh", "-c", "command -v curl"); err != nil {
+	if curlErr != nil {
 		t.Log("curl absent in Ubuntu; socket presence checked but not exercised")
 	} else {
 		out, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu", "--",
@@ -2175,28 +2208,6 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 			t.Errorf("engine ping from Ubuntu as the ordinary user = %q (%v); want OK — the shared socket must be user-accessible, not root-only", out, err)
 		}
 	}
-
-	// The default transport is gated (#656): skrog-relay in Ubuntu, through
-	// skrog.exe and this suite's supervisor. A login shell must start the
-	// relay and reach the engine through it.
-	out, err := run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "Ubuntu")
-	must(t, out, err, "skrog wsl-integrate Ubuntu")
-	defer run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "--remove", "Ubuntu")
-	if out, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
-		"--", "cat", "/etc/profile.d/skrog.sh"); err != nil || !strings.Contains(out, "skrog-relay") {
-		t.Errorf("gated profile script wrong or missing (%v):\n%s", err, out)
-	}
-	if _, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu", "--", "sh", "-c", "command -v curl"); err == nil {
-		out, err := run(t, time.Minute, "wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc",
-			`curl -s --max-time 30 --unix-socket "${DOCKER_HOST#unix://}" http://localhost/_ping`)
-		if err != nil || out != "OK" {
-			t.Errorf("engine ping through the gated relay = %q (%v); want OK", out, err)
-		}
-	}
-
-	// --raw-socket: the shared socket, as before.
-	out, err = run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "--raw-socket", "Ubuntu")
-	must(t, out, err, "skrog wsl-integrate --raw-socket Ubuntu")
 	if out, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
 		"--", "cat", "/etc/profile.d/skrog.sh"); err != nil || !strings.Contains(out, sock) {
 		t.Errorf("raw profile script wrong or missing (%v):\n%s", err, out)
@@ -2207,6 +2218,9 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 	if _, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
 		"--", "test", "-f", "/etc/profile.d/skrog.sh"); err == nil {
 		t.Error("profile script still present after --remove")
+	}
+	if shared() {
+		t.Errorf("%s still shared after the last raw-socket integration was removed", sock)
 	}
 }
 
