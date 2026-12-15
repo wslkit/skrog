@@ -141,12 +141,22 @@ jobs:
             $outt = "dist/skrog_${env:VERSION}_windows_$arch/skrogtray.exe"
             go build -trimpath -ldflags "-s -w -H=windowsgui" -o $outt ./cmd/skrogtray
             if ($LASTEXITCODE -ne 0) { exit 1 }
+            # skrog-relay is a LINUX binary: `wsl-integrate` copies it into the
+            # user's distro, where it serves the docker socket through
+            # skrog.exe (#656). Same architecture as the zip, which is the
+            # architecture of the WSL VM on that machine.
+            $outr = "dist/skrog_${env:VERSION}_windows_$arch/skrog-relay"
+            $env:GOOS = 'linux'
+            go build -trimpath -ldflags "-s -w" -o $outr ./cmd/skrog-relay
+            $code = $LASTEXITCODE
+            $env:GOOS = 'windows'
+            if ($code -ne 0) { exit 1 }
             Copy-Item LICENSE, README.md (Split-Path $out)
             # Shell completions (#392), generated from this same tree and
             # verified current by CI. Text files, so the size budget below is
             # unaffected.
             Copy-Item -Recurse completions (Split-Path $out)
-            Write-Host "built $out ($([math]::Round((Get-Item $out).Length/1MB,1)) MB) + skrogw + skrogtray"
+            Write-Host "built $out ($([math]::Round((Get-Item $out).Length/1MB,1)) MB) + skrogw + skrogtray + skrog-relay"
           }
 
       - name: verify the version stamp and size budget

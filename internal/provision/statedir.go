@@ -66,6 +66,8 @@ var stateEntries = map[string]stateClass{
 	"tls": stateRemove,
 	// wsl-integrate's record; uninstall has already unwired every distro.
 	"integrations.json": stateRemove,
+	// Which of those use the gated relay (#656).
+	"integrations-gated.json": stateRemove,
 	// Settings. Removed: uninstall is the way back to a clean machine, and a
 	// reinstall that silently inherited a proxy or a policy would be the
 	// surprise. remotes/ can hold client credentials for remote engines.

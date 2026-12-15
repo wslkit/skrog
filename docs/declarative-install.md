@@ -55,7 +55,7 @@ engine:                        # engine daemon.json keys (see `skrog config`)
 hooks:                         # lifecycle scripts (see docs/hooks.md)
   post-start: C:\ProgramData\skrog\login.cmd
 
-integrations:                  # distros to wsl-integrate
+integrations:                  # distros to wsl-integrate (gated, the default transport)
   - Ubuntu
 ```
 

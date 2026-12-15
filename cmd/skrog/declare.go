@@ -145,7 +145,7 @@ func applySkrogFile(ctx context.Context, f skrogfile.File, opts provision.Option
 		}
 		m := &integrate.Manager{WSL: &wsl.Local{}, StateDir: sd, Logger: log}
 		for _, d := range f.Integrations {
-			if err := m.Integrate(ctx, d, distro, provision.SharedSocketPath(distro)); err != nil {
+			if err := integrateDistro(ctx, m, d, distro, sd, false); err != nil {
 				return fmt.Errorf("integrate %s: %w", d, err)
 			}
 			log.Info("wired integration", "distro", d)

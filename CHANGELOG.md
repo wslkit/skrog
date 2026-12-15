@@ -52,6 +52,18 @@ useful than saying where the real one is.
 
 ### Changed
 
+- **`skrog wsl-integrate` goes through Skrog's policy, audit log and idle wake** (#656).
+  Docker in an integrated distro used the engine socket shared at `/mnt/wsl`
+  directly, past all three, and failed while the engine was idle-stopped. It now
+  goes through a new listener, `skrog-relay` (shipped in the zip, installed in the
+  distro), which carries each connection to `skrog.exe pipe-relay` and the same pipe
+  Windows clients use. The socket is owner-only rather than `0666`. It costs about
+  70 ms per connection and needs WSL interop on in the distro. `--raw-socket` keeps
+  the old transport. A distro integrated before this keeps the raw socket until you
+  run `skrog wsl-integrate <distro>` again, and `skrog wsl-integrate` with no
+  arguments now shows each distro's transport. `skrog upgrade` adds `skrog-relay`
+  to an install that lacks it. The engine idles more readily when every integrated
+  distro is gated, since their connections now count at the pipe.
 - **`skrog doctor --report` masks secrets and your Windows user name** (#658), with the
   same redaction as the bundle, since it is pasted into public issues. `--keep-paths`
   keeps the user name.

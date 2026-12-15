@@ -21,13 +21,24 @@ switching) cannot reach your engine.
 > deliberately, the way Docker Desktop's `docker-users` group works.
 
 **Other WSL2 distros of the same user**, if you run `skrog wsl-integrate`.
-That command shares the engine socket into a distro at
-`/mnt/wsl/<distro>/docker.sock` with mode `0666`, so any user in that distro
-can use docker without sudo. Two consequences worth understanding:
+By default that command installs `skrog-relay` in the distro: a listener on an
+owner-only socket in your runtime directory that carries each connection to
+`skrog.exe pipe-relay` through WSL interop, and so through the pipe above. The
+policy gate, the audit log and idle wake apply as they do on Windows, other
+Linux users of that distro cannot reach the engine, and the cost is about
+70 ms per connection. `--raw-socket` instead points docker at the engine
+socket shared at `/mnt/wsl/<distro>/docker.sock` with mode `0666`: any user in
+that distro can use docker without sudo, past the gate and the audit log.
+Consequences worth understanding:
 
 - `/mnt/wsl` is a tmpfs shared across *all of your own* WSL distros within one
   utility VM. It is not reachable by other Windows users or by the host
   network — the boundary is your own WSL environment.
+- **The shared socket is published whether or not you integrate**, so the
+  gated transport is the route docker takes, not a wall: a process in any of
+  your distros that goes looking for `/mnt/wsl/<distro>/docker.sock` still
+  finds it. Treat it like `wsl -d <engine distro> -u root`, another way around
+  the gate that only your own WSL environment has.
 - **A distro you integrate becomes root-equivalent to the engine**, and thus to
   your Windows files via drvfs. If you deliberately harden a distro as a
   sandbox (interop and automount disabled), integrating it **voids that
