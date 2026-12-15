@@ -363,6 +363,13 @@ func stageBuild(t *testing.T, s *state) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building skrog.exe: %v\n%s", err, out)
 	}
+	// skrog-relay beside it, as in a release: `wsl-integrate` needs it.
+	relay := exec.Command("go", "build", "-o", filepath.Join(s.workDir, "skrog-relay"), "./cmd/skrog-relay")
+	relay.Dir = repoRoot
+	relay.Env = append(os.Environ(), "GOOS=linux", "CGO_ENABLED=0")
+	if out, err := relay.CombinedOutput(); err != nil {
+		t.Fatalf("building skrog-relay: %v\n%s", err, out)
+	}
 }
 
 func stageInstall(t *testing.T, s *state) {
@@ -2169,13 +2176,30 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 		}
 	}
 
+	// The default transport is gated (#656): skrog-relay in Ubuntu, through
+	// skrog.exe and this suite's supervisor. A login shell must start the
+	// relay and reach the engine through it.
 	out, err := run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "Ubuntu")
 	must(t, out, err, "skrog wsl-integrate Ubuntu")
 	defer run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "--remove", "Ubuntu")
+	if out, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
+		"--", "cat", "/etc/profile.d/skrog.sh"); err != nil || !strings.Contains(out, "skrog-relay") {
+		t.Errorf("gated profile script wrong or missing (%v):\n%s", err, out)
+	}
+	if _, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu", "--", "sh", "-c", "command -v curl"); err == nil {
+		out, err := run(t, time.Minute, "wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc",
+			`curl -s --max-time 30 --unix-socket "${DOCKER_HOST#unix://}" http://localhost/_ping`)
+		if err != nil || out != "OK" {
+			t.Errorf("engine ping through the gated relay = %q (%v); want OK", out, err)
+		}
+	}
 
+	// --raw-socket: the shared socket, as before.
+	out, err = run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "--raw-socket", "Ubuntu")
+	must(t, out, err, "skrog wsl-integrate --raw-socket Ubuntu")
 	if out, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
 		"--", "cat", "/etc/profile.d/skrog.sh"); err != nil || !strings.Contains(out, sock) {
-		t.Errorf("profile script wrong or missing (%v):\n%s", err, out)
+		t.Errorf("raw profile script wrong or missing (%v):\n%s", err, out)
 	}
 
 	out, err = run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "--remove", "Ubuntu")

@@ -5,9 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/wslkit/skrog/internal/integrate"
 	"github.com/wslkit/skrog/internal/provision"
+	"github.com/wslkit/skrog/internal/selfexe"
 	"github.com/wslkit/skrog/internal/wsl"
 )
 
@@ -16,25 +18,32 @@ func runWSLIntegrate(args []string) int {
 	var (
 		stateDir = fs.String("state-dir", "", "override Skrog's state directory")
 		remove   = fs.Bool("remove", false, "unwire the distro instead")
+		raw      = fs.Bool("raw-socket", false, "use the engine socket shared at /mnt/wsl directly: faster, but past Skrog's policy, audit log and idle wake")
 	)
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, `usage: skrog wsl-integrate <distro>       wire a distro to the engine
+		fmt.Fprintf(os.Stderr, `usage: skrog wsl-integrate [--raw-socket] <distro>   wire a distro to the engine
        skrog wsl-integrate --remove <distro>
-       skrog wsl-integrate                without arguments: list wired distros
+       skrog wsl-integrate                            without arguments: list wired distros
 
-Points docker inside one of your own WSL distros at the Skrog engine, by
-writing %s there (DOCKER_HOST to the engine socket shared at /mnt/wsl). Takes
+Points docker inside one of your own WSL distros at the Skrog engine. Takes
 effect in new login shells. Never touches a distro you did not name, and
 `+"`skrog uninstall`"+` unwires everything it wired.
 
-Note: with an idle-timeout configured, in-flight work over the shared socket
-(a build or pull from the integrated distro) holds the engine up — it is never
-stopped mid-operation. But between operations the engine can still idle-stop,
-and a shared-socket client cannot wake a stopped engine on its own; run
-`+"`skrog start`"+` first (or keep idle-timeout off) for long in-distro sessions.
+By default docker there goes through skrog.exe, exactly as on Windows: Skrog's
+policy, audit log and idle wake apply. It installs skrog-relay in the distro
+(%s), which serves an owner-only socket and starts `+"`skrog.exe pipe-relay`"+`
+through WSL interop once per connection, about 70 ms each. Interop must be on
+in that distro.
+
+--raw-socket instead points DOCKER_HOST at the engine socket shared at
+/mnt/wsl: no per-connection cost and no interop needed, but no policy, no
+audit, any user in the distro can use it, and it cannot wake an idle-stopped
+engine (run `+"`skrog start`"+` first, or keep idle-timeout off).
+
+Both write %s.
 
 Exit codes: 0 ok, %d error, %d usage.
-`, integrate.ProfilePath, exitError, exitUsage)
+`, integrate.RelayPath, integrate.ProfilePath, exitError, exitUsage)
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -57,7 +66,11 @@ Exit codes: 0 ok, %d error, %d usage.
 			return exitOK
 		}
 		for _, d := range wired {
-			fmt.Println(d)
+			transport := "raw socket"
+			if m.Gated(d) {
+				transport = "gated"
+			}
+			fmt.Printf("%s\t%s\n", d, transport)
 		}
 		return exitOK
 	}
@@ -82,12 +95,15 @@ Exit codes: 0 ok, %d error, %d usage.
 	if !ok {
 		return exitNotFound
 	}
-	if err := m.Integrate(ctx, target, engineDistro,
-		provision.SharedSocketPath(engineDistro)); err != nil {
+	if err := integrateDistro(ctx, m, target, engineDistro, opts.StateDir, *raw); err != nil {
 		fmt.Fprintf(os.Stderr, "skrog: %v\n", err)
 		return exitError
 	}
-	fmt.Printf(`%s wired to the Skrog engine.
+	how := "through Skrog: policy, audit log and idle wake apply"
+	if *raw {
+		how = "over the raw engine socket: Skrog's policy, audit log and idle wake do not apply"
+	}
+	fmt.Printf(`%s wired to the Skrog engine, %s.
 
 Open a new shell in it and docker just works:
 
@@ -95,6 +111,34 @@ Open a new shell in it and docker just works:
   docker ps
 
 Undo anytime with: skrog wsl-integrate --remove %s
-`, target, target, target)
+`, target, how, target, target)
 	return exitOK
+}
+
+// integrateDistro wires one distro, gated unless raw.
+func integrateDistro(ctx context.Context, m *integrate.Manager, target, engineDistro, stateDir string, raw bool) error {
+	if raw {
+		return m.Integrate(ctx, target, engineDistro, provision.SharedSocketPath(engineDistro))
+	}
+	r, err := gatedRelay(stateDir)
+	if err != nil {
+		return err
+	}
+	return m.IntegrateGated(ctx, target, engineDistro, r)
+}
+
+// gatedRelay finds what a gated integration needs: skrog-relay, shipped
+// beside skrog.exe in a release.
+func gatedRelay(stateDir string) (integrate.Relay, error) {
+	self, err := selfexe.Path()
+	if err != nil {
+		return integrate.Relay{}, err
+	}
+	bin := filepath.Join(filepath.Dir(self), "skrog-relay")
+	if !fileExists(bin) {
+		return integrate.Relay{}, fmt.Errorf("skrog-relay is not beside %s. A release has it; from a source "+
+			"build, run `GOOS=linux go build -o %s ./cmd/skrog-relay`. Or use --raw-socket, which skips "+
+			"Skrog's policy, audit log and idle wake", self, bin)
+	}
+	return integrate.Relay{Binary: bin, Exe: self, StateDir: stateDir}, nil
 }

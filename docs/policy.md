@@ -116,7 +116,9 @@ because it is the sentence a security team would have relied on:
   the user's own WSL installation, so `wsl -d <distro> -u root` reaches
   `/var/run/docker.sock` with nothing in the way. `skrog proxy
   --no-path-translation` serves the pipe with the HTTP layer, gate included,
-  switched off. `skrog wsl-integrate` shares the socket at mode `0666`.
+  switched off. The engine socket is shared at `/mnt/wsl/<distro>/docker.sock`,
+  mode `0666`, to every distro of yours: `skrog wsl-integrate` routes docker
+  through the gate by default, but `--raw-socket` points it at that share.
 
 What the machine layer honestly is: **tamper-evident fleet configuration,
 enforced at the pipe.** It stops a user from casually loosening the rules by
@@ -261,7 +263,7 @@ rather than adding to them. The docker CLI never sends either.
 
 **`deny-engine-socket`** refuses a mount of dockerd's or containerd's socket,
 of a directory holding one (`/run`, `/var/run`, `/`), of anything under
-`/mnt/wsl`, where `skrog wsl-integrate` shares the socket, and of anything
+`/mnt/wsl`, where the engine socket is shared, and of anything
 under `/proc` or the `/dev/fd` and `/dev/std*` links into it, because
 `/proc/<pid>/root` is the engine's whole filesystem. Before 0.16.1,
 `-v /proc/1/root:/host` got past this rule. It judges the path as written and

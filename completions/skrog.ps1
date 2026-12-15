@@ -102,7 +102,7 @@ $script:SkrogFlags = @{
     'uninstall' = @('--distro', '--keep-cache', '--purge', '--state-dir', '--yes')
     'use' = @('--state-dir')
     'upgrade' = @('--apply', '--check', '--dry-run', '--force', '--json', '--offline', '--state-dir', '--timeout', '--yes')
-    'wsl-integrate' = @('--remove', '--state-dir')
+    'wsl-integrate' = @('--raw-socket', '--remove', '--state-dir')
     'version' = @('--json', '--state-dir')
 }
 

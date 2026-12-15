@@ -125,8 +125,8 @@ func busyProbe(dialer pipeproxy.Dialer, busyLog *slog.Logger) func(ctx context.C
 // socket over the /mnt/wsl share. Either signal, or an error probing
 // containers, keeps the engine up so nothing is stopped mid-operation.
 //
-// The socket probe is gated on there being a recorded integration for a
-// reason: Skrog's own health check dials the engine socket every tick, and
+// The socket probe is gated on there being a recorded raw-socket integration
+// for a reason: Skrog's own health check dials the engine socket every tick, and
 // counting connections cannot cleanly tell that apart from a sibling distro's
 // client. Running it unconditionally made the engine never idle. Scoped to
 // installs that actually share the socket, the rare false veto only costs an
@@ -139,8 +139,11 @@ func engineBusy(dialer pipeproxy.Dialer, p *provision.Provisioner, opts provisio
 		if busy, err := containers(ctx); err != nil || busy {
 			return busy, err
 		}
-		if wired, err := integrations.List(); err != nil || len(wired) == 0 {
-			return false, nil // no shared socket to worry about
+		// A gated integration (#656) reaches the engine through the pipe,
+		// where its connections already count against idling; only a
+		// raw-socket one is invisible to the bridge.
+		if raw, err := integrations.RawCount(); err != nil || raw == 0 {
+			return false, nil // no raw-socket client to worry about
 		}
 		return p.SocketBusy(ctx, opts)
 	}

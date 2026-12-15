@@ -71,7 +71,7 @@ _skrog() {
             uninstall) flags="--distro --keep-cache --purge --state-dir --yes" ;;
             use) flags="--state-dir" ;;
             upgrade) flags="--apply --check --dry-run --force --json --offline --state-dir --timeout --yes" ;;
-            wsl-integrate) flags="--remove --state-dir" ;;
+            wsl-integrate) flags="--raw-socket --remove --state-dir" ;;
             version) flags="--json --state-dir" ;;
             *) flags="" ;;
         esac

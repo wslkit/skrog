@@ -13,9 +13,18 @@ import (
 //
 // skrog.exe is the one that matters: skrogw re-spawns the supervisor by path on
 // every loop iteration, so replacing it means the next supervisor restart is
-// already the new build. The other two only take effect when their own process
-// next starts -- see SwapResult.
-var Binaries = []string{"skrog.exe", "skrogw.exe", "skrogtray.exe"}
+// already the new build. skrogw and the tray only take effect when their own
+// process next starts -- see SwapResult. skrog-relay is a Linux binary that
+// `wsl-integrate` copies into a distro; an upgrade replaces the copy here,
+// and a distro picks it up when it is integrated again.
+var Binaries = []string{"skrog.exe", "skrogw.exe", "skrogtray.exe", "skrog-relay"}
+
+// added are binaries an upgrade installs even when the install directory has
+// none: a file a release started shipping after some installs were made.
+// skrog-relay (#656) is one, and without it `wsl-integrate` cannot use its
+// default transport. Any other missing binary stays missing, since its absence
+// may be the user's choice.
+var added = map[string]bool{"skrog-relay": true}
 
 // oldSuffix marks a binary renamed out of the way. A running image cannot be
 // overwritten on Windows, but it CAN be renamed: MoveFile succeeds on a mapped
@@ -52,9 +61,12 @@ type SwapResult struct {
 // an old skrogw.exe from a different release -- is worse than no upgrade.
 func SwapBinaries(dir, staged string) (SwapResult, error) {
 	var res SwapResult
-	var renamed []string
+	var renamed, fresh []string
 
 	undo := func() {
+		for _, name := range fresh {
+			_ = os.Remove(filepath.Join(dir, name))
+		}
 		for _, name := range renamed {
 			_ = os.Rename(filepath.Join(dir, name+oldSuffix), filepath.Join(dir, name))
 		}
@@ -69,6 +81,9 @@ func SwapBinaries(dir, staged string) (SwapResult, error) {
 		}
 		cur := filepath.Join(dir, name)
 		if _, err := os.Stat(cur); err != nil {
+			if added[name] {
+				fresh = append(fresh, name)
+			}
 			continue
 		}
 		// A leftover .old from a previous upgrade is simply overwritten: Go's
@@ -91,6 +106,13 @@ func SwapBinaries(dir, staged string) (SwapResult, error) {
 	}
 
 	for _, name := range renamed {
+		if err := copyFile(filepath.Join(staged, name), filepath.Join(dir, name)); err != nil {
+			undo()
+			return SwapResult{}, fmt.Errorf("installing %s: %w", name, err)
+		}
+		res.Replaced = append(res.Replaced, name)
+	}
+	for _, name := range fresh {
 		if err := copyFile(filepath.Join(staged, name), filepath.Join(dir, name)); err != nil {
 			undo()
 			return SwapResult{}, fmt.Errorf("installing %s: %w", name, err)

@@ -120,7 +120,7 @@ through it. Two wrinkles worth knowing, both the tool's:
   Windows ACLs.
 
 The reliable answer is to run it from Linux against the same engine — a WSL
-distro (`skrog wsl-integrate` shares the engine socket into your own distros)
+distro (`skrog wsl-integrate` points docker in your own distros at the engine)
 or a container:
 
 ```

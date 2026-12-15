@@ -224,3 +224,27 @@ func TestSwapRefusesWhileAPreviousOldIsStillHeld(t *testing.T) {
 		t.Errorf("skrog.exe = %q after a blocked swap, want v2 left in place", got)
 	}
 }
+
+// An install made before releases shipped skrog-relay gets it on upgrade;
+// without it `wsl-integrate` cannot use its default transport. Other missing
+// binaries stay missing (TestSwapLeavesBinariesTheReleaseDoesNotCarry's
+// sibling case).
+func TestSwapAddsSkrogRelayButNotOtherMissingBinaries(t *testing.T) {
+	dir, st := stage(t,
+		map[string]string{"skrog.exe": "old-skrog"},
+		map[string]string{"skrog.exe": "new-skrog", "skrogtray.exe": "new-tray", "skrog-relay": "new-relay"})
+
+	res, err := upgrade.SwapBinaries(dir, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(dir, "skrog-relay")); got != "new-relay" {
+		t.Errorf("skrog-relay = %q, want it added", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "skrogtray.exe")); err == nil {
+		t.Error("skrogtray.exe was added; only skrog-relay should be")
+	}
+	if strings.Join(res.Replaced, ",") != "skrog.exe,skrog-relay" {
+		t.Errorf("Replaced = %v", res.Replaced)
+	}
+}

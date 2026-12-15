@@ -1503,22 +1503,30 @@ flags:
 point docker inside your own WSL distros at the engine
 
 ```
-usage: skrog wsl-integrate <distro>       wire a distro to the engine
+usage: skrog wsl-integrate [--raw-socket] <distro>   wire a distro to the engine
        skrog wsl-integrate --remove <distro>
-       skrog wsl-integrate                without arguments: list wired distros
+       skrog wsl-integrate                            without arguments: list wired distros
 
-Points docker inside one of your own WSL distros at the Skrog engine, by
-writing /etc/profile.d/skrog.sh there (DOCKER_HOST to the engine socket shared at /mnt/wsl). Takes
+Points docker inside one of your own WSL distros at the Skrog engine. Takes
 effect in new login shells. Never touches a distro you did not name, and
 `skrog uninstall` unwires everything it wired.
 
-Note: with an idle-timeout configured, in-flight work over the shared socket
-(a build or pull from the integrated distro) holds the engine up — it is never
-stopped mid-operation. But between operations the engine can still idle-stop,
-and a shared-socket client cannot wake a stopped engine on its own; run
-`skrog start` first (or keep idle-timeout off) for long in-distro sessions.
+By default docker there goes through skrog.exe, exactly as on Windows: Skrog's
+policy, audit log and idle wake apply. It installs skrog-relay in the distro
+(/usr/local/lib/skrog/skrog-relay), which serves an owner-only socket and starts `skrog.exe pipe-relay`
+through WSL interop once per connection, about 70 ms each. Interop must be on
+in that distro.
+
+--raw-socket instead points DOCKER_HOST at the engine socket shared at
+/mnt/wsl: no per-connection cost and no interop needed, but no policy, no
+audit, any user in the distro can use it, and it cannot wake an idle-stopped
+engine (run `skrog start` first, or keep idle-timeout off).
+
+Both write /etc/profile.d/skrog.sh.
 
 Exit codes: 0 ok, 1 error, 2 usage.
+  -raw-socket
+    	use the engine socket shared at /mnt/wsl directly: faster, but past Skrog's policy, audit log and idle wake
   -remove
     	unwire the distro instead
   -state-dir string

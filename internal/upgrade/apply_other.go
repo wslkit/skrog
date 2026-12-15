@@ -11,7 +11,7 @@ import (
 // The app upgrade is a Windows feature; these keep the package building on the
 // Linux runner that vets it.
 
-var Binaries = []string{"skrog.exe", "skrogw.exe", "skrogtray.exe"}
+var Binaries = []string{"skrog.exe", "skrogw.exe", "skrogtray.exe", "skrog-relay"}
 
 type SwapResult struct {
 	Replaced []string
