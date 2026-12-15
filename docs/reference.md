@@ -1523,6 +1523,11 @@ per-connection cost and no interop needed, but no policy, no audit, every
 process in every one of your distros can reach it, and it cannot wake an
 idle-stopped engine (run `skrog start` first, or keep idle-timeout off).
 
+Bind mounts of the distro's own paths (-v ~/proj:/src) work under the default:
+Skrog makes the distro's root visible to the engine at /mnt/wsl/skrog/mounts/<distro>
+the first time one is needed. Under --raw-socket they name the engine distro's
+paths instead, as before.
+
 Both write /etc/profile.d/skrog.sh.
 
 Exit codes: 0 ok, 1 error, 2 usage.

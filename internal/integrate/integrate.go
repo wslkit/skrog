@@ -96,7 +96,7 @@ func (m *Manager) Integrate(ctx context.Context, target, engineDistro, socketPat
 	// A distro switching from the gated transport keeps no relay: one left
 	// running would go on serving the gated socket to any shell that still
 	// has it in DOCKER_HOST, which is not what the user just chose.
-	if _, err := m.WSL.Exec(ctx, target, "root", "sh", "-c", stopRelayScript); err != nil {
+	if _, err := m.WSL.Exec(ctx, target, "root", "sh", "-c", stopRelayScript, "sh", MountRoot(target)); err != nil {
 		return fmt.Errorf("removing skrog-relay from %s: %w", target, err)
 	}
 	if err := m.record(target, true, false); err != nil {
@@ -203,8 +203,15 @@ func (m *Manager) writeProfile(ctx context.Context, target, content string) erro
 // it. Processes are found by executable, since pkill is not in every distro;
 // one whose file was replaced by a reinstall reads as "... (deleted)". A
 // relay removes its own socket when stopped.
+//
+// It also takes down the distro's root bind ($1, MountRoot), which only a
+// gated integration uses: a distro switching to the raw socket or unwired
+// should not stay visible to the engine. The unmount is lazy (-l) so a
+// container still using it does not make the command fail; a mount point
+// that is not one is left alone.
 const stopRelayScript = `for p in /proc/[0-9]*; do case "$(readlink "$p/exe" 2>/dev/null)" in "` +
-	RelayPath + `"|"` + RelayPath + ` (deleted)") kill "${p#/proc/}" 2>/dev/null;; esac; done; rm -rf ` + RelayDir
+	RelayPath + `"|"` + RelayPath + ` (deleted)") kill "${p#/proc/}" 2>/dev/null;; esac; done; rm -rf ` + RelayDir +
+	`; if grep -qF " $1 " /proc/self/mounts; then umount -l "$1"; fi; rmdir "$1" 2>/dev/null; true`
 
 // removeScript undoes either transport: the relay, then the script.
 const removeScript = stopRelayScript + `; rm -f ` + ProfilePath
@@ -213,7 +220,7 @@ const removeScript = stopRelayScript + `; rm -f ` + ProfilePath
 // exists — counts as success: the user asked for a state, not an action.
 func (m *Manager) Remove(ctx context.Context, target string) error {
 	if err := m.distroExists(ctx, target); err == nil {
-		if _, err := m.WSL.Exec(ctx, target, "root", "sh", "-c", removeScript); err != nil {
+		if _, err := m.WSL.Exec(ctx, target, "root", "sh", "-c", removeScript, "sh", MountRoot(target)); err != nil {
 			return fmt.Errorf("removing %s from %s: %w", ProfilePath, target, err)
 		}
 	} else {

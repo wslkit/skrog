@@ -292,7 +292,8 @@ docker context. Nothing else on the system is touched.
   in CI, so they cannot describe flags the build does not have
   ([docs/install.md](docs/install.md#tab-completion))
 - **`skrog wsl-integrate <distro>`**: use the engine from inside your own WSL distros,
-  through the same policy, audit log and idle wake as on Windows (`--raw-socket` skips them)
+  through the same policy, audit log and idle wake as on Windows, and bind-mount that
+  distro's own files (`--raw-socket` skips all of it)
 - **`skrog migrate`**: copy images and volumes out of **Docker Desktop**, **Rancher
   Desktop** (`--from-rancher`) or **Podman** (`--from-podman`) — non-destructively and
   resumably (`--dry-run` first), so trying Skrog never means starting from an empty engine

@@ -175,6 +175,11 @@ func abandonBody(client net.Conn, engine io.ReadWriteCloser, bodySent <-chan err
 
 func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, gate Gate, prov Provenance) error {
 	audit = withOrigin(audit, client)
+	root := distroRootOf(client)
+	var distro string
+	if root != nil {
+		distro = OriginOf(client)
+	}
 	clientR := bufio.NewReader(client)
 	engineR := bufio.NewReader(engine)
 
@@ -253,7 +258,7 @@ func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, g
 		}
 
 		if isContainerCreate(req) {
-			denied, err := rewriteCreateBody(req, gate, prov)
+			denied, err := rewriteCreateBody(req, gate, prov, distro, root)
 			switch {
 			case denied != nil:
 				// Admission control refused it (#120). 403 rather than 400:
@@ -637,7 +642,11 @@ func isHijack(resp *http.Response) bool {
 // every release, and silently dropping a caller's option would be far worse
 // than not translating a path. json.Number likewise preserves numeric literals
 // exactly instead of round-tripping them through float64.
-func rewriteCreateBody(req *http.Request, gate Gate, prov Provenance) (denied, err error) {
+//
+// distro and root are set for a connection relayed from an integrated WSL
+// distro (#656): that distro's own paths are judged in their Windows spelling
+// and sent to the engine under root.
+func rewriteCreateBody(req *http.Request, gate Gate, prov Provenance, distro string, root func() (string, error)) (denied, err error) {
 	if req.Body == nil {
 		return nil, nil
 	}
@@ -674,7 +683,19 @@ func rewriteCreateBody(req *http.Request, gate Gate, prov Provenance) (denied, e
 	// bind mounts may come from sees the Windows path the user typed rather
 	// than the /mnt/c form the engine will get.
 	if gate != nil {
-		if reason, no := gate.DenyCreate(body); no {
+		judged := body
+		if distro != "" {
+			// A second decode of the same bytes: the gate sees the distro's
+			// paths in their Windows spelling, the engine gets the real ones.
+			judged = nil
+			d := json.NewDecoder(bytes.NewReader(raw))
+			d.UseNumber()
+			if err := d.Decode(&judged); err != nil {
+				return nil, fmt.Errorf("decode create body: %w", err)
+			}
+			gateView(judged, distro)
+		}
+		if reason, no := gate.DenyCreate(judged); no {
 			return errors.New(reason), nil
 		}
 	}
@@ -697,7 +718,7 @@ func rewriteCreateBody(req *http.Request, gate Gate, prov Provenance) (denied, e
 		}
 	}
 
-	changed, err := translateHostConfig(body)
+	changed, err := translateHostConfig(body, root)
 	if err != nil {
 		return nil, err
 	}
@@ -721,7 +742,7 @@ func rewriteCreateBody(req *http.Request, gate Gate, prov Provenance) (denied, e
 
 // translateHostConfig rewrites HostConfig.Binds and the source of any bind-type
 // entry in HostConfig.Mounts, reporting whether anything changed.
-func translateHostConfig(body map[string]any) (bool, error) {
+func translateHostConfig(body map[string]any, root func() (string, error)) (bool, error) {
 	hc, ok := apibody.Map(body, "HostConfig")
 	if !ok {
 		return false, nil
@@ -738,7 +759,7 @@ func translateHostConfig(body map[string]any) (bool, error) {
 			}
 			binds = append(binds, s)
 		}
-		translated, err := translateBindList(binds)
+		translated, err := translateBindList(binds, root)
 		if err != nil {
 			return false, err
 		}
@@ -777,6 +798,13 @@ func translateHostConfig(body map[string]any) (bool, error) {
 			translated, err := winpath.ToWSL(src)
 			if err != nil {
 				return false, err
+			}
+			if root != nil && rewriteForDistro(translated) {
+				r, err := root()
+				if err != nil {
+					return false, err
+				}
+				translated = underRoot(r, translated)
 			}
 			if t == "npipe" {
 				mount["Type"] = "bind"
@@ -858,11 +886,14 @@ func relayBuffered(client net.Conn, engine io.ReadWriteCloser, clientR, engineR 
 // spec parsing so the delicate parts -- a Windows drive designator being part
 // of the source rather than a separator, and a named volume never becoming a
 // bind -- stay in one place.
-func translateBindList(binds []string) ([]string, error) {
+func translateBindList(binds []string, root func() (string, error)) ([]string, error) {
 	out := make([]string, len(binds))
 	for i, b := range binds {
 		t, err := winpath.TranslateBind(b)
 		if err != nil {
+			return nil, fmt.Errorf("bind %q: %w", b, err)
+		}
+		if t, err = distroBind(t, root); err != nil {
 			return nil, fmt.Errorf("bind %q: %w", b, err)
 		}
 		out[i] = t

@@ -2226,6 +2226,26 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 		if err != nil || out != "OK" {
 			t.Errorf("engine ping through the gated relay = %q (%v); want OK", out, err)
 		}
+
+		// A bind of the distro's own path mounts THAT file, not an empty
+		// directory dockerd makes in the engine distro (#656): the container
+		// copies in to out, and Ubuntu must see out. curl, because Ubuntu on
+		// the runner has no docker CLI.
+		if out, err := dockerE(t, s, 3*time.Minute, "pull", "alpine:latest"); err != nil {
+			t.Fatalf("pulling alpine: %v\n%s", err, out)
+		}
+		out, err = run(t, 3*time.Minute, "wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc", `set -e
+d=$HOME/skrog-e2e-bind; rm -rf "$d"; mkdir -p "$d"; echo from-ubuntu > "$d/in"
+s=${DOCKER_HOST#unix://}; c() { curl -s --max-time 60 --unix-socket "$s" "$@"; }
+id=$(c -H 'Content-Type: application/json' -d '{"Image":"alpine:latest","Cmd":["sh","-c","cat /t/in > /t/out"],"HostConfig":{"Binds":["'"$d"':/t"]}}' http://localhost/containers/create | sed -n 's/.*"Id":"\([0-9a-f]*\)".*/\1/p')
+[ -n "$id" ] || { echo "create failed"; exit 1; }
+c -X POST "http://localhost/containers/$id/start" >/dev/null
+c -X POST "http://localhost/containers/$id/wait" >/dev/null
+c -X DELETE "http://localhost/containers/$id" >/dev/null
+cat "$d/out" 2>/dev/null || echo "no out file"; rm -rf "$d"`)
+		if err != nil || !strings.HasSuffix(out, "from-ubuntu") {
+			t.Errorf("bind of Ubuntu's own path from the gated distro = %q (%v); want from-ubuntu", out, err)
+		}
 	}
 	if shared() {
 		t.Errorf("%s is shared although Ubuntu is gated", sock)
