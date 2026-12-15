@@ -153,6 +153,10 @@ func main() {
 	case "-v", "--version":
 		// Convenience alias; `skrog version` is the real command.
 		name = "version"
+	case "pipe-relay":
+		// Plumbing for `wsl-integrate` (#656), run once per connection
+		// through WSL interop. Not in the command list: nobody types it.
+		os.Exit(runPipeRelay(os.Args[2:]))
 	}
 
 	for _, c := range commands() {
