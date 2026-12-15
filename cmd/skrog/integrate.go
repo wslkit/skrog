@@ -42,6 +42,11 @@ per-connection cost and no interop needed, but no policy, no audit, every
 process in every one of your distros can reach it, and it cannot wake an
 idle-stopped engine (run `+"`skrog start`"+` first, or keep idle-timeout off).
 
+Bind mounts of the distro's own paths (-v ~/proj:/src) work under the default:
+Skrog makes the distro's root visible to the engine at /mnt/wsl/skrog/mounts/<distro>
+the first time one is needed. Under --raw-socket they name the engine distro's
+paths instead, as before.
+
 Both write %s.
 
 Exit codes: 0 ok, %d error, %d usage.
@@ -120,6 +125,14 @@ Open a new shell in it and docker just works:
 Undo anytime with: skrog wsl-integrate --remove %s
 `, target, how, target, target)
 	return exitOK
+}
+
+// distroRoot is the pipe server's DistroRoot: an integrated distro's root,
+// bound where the engine can see it, for rewriting that distro's bind
+// sources (#656).
+func distroRoot(stateDir string, log *slog.Logger) func(string) (string, error) {
+	m := &integrate.Mounts{Manager: &integrate.Manager{WSL: &wsl.Local{}, StateDir: stateDir, Logger: log}}
+	return m.Root
 }
 
 // syncSocketShare makes the engine's /mnt/wsl share match the recorded

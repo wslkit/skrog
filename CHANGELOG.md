@@ -14,6 +14,18 @@ useful than saying where the real one is.
 
 ### Added
 
+- **Bind mounts from a gated `wsl-integrate` distro mount that distro's files** (#656).
+  `docker run -v ~/proj:/src` in Ubuntu named `/home/you/proj` in the *engine's*
+  distro, where it does not exist, so dockerd silently created an empty directory
+  there and mounted that. Skrog now knows which distro a connection came from, makes
+  that distro's root visible to the engine under `/mnt/wsl/skrog/mounts/<distro>` on
+  the first create that needs it, and rewrites the source to it. Paths under `/mnt`
+  (your Windows drives, `/mnt/wsl`), `/dev`, `/proc`, `/sys` and the docker socket
+  keep meaning the engine's, as on Docker Desktop. Policy judges the distro's paths
+  in their Windows spelling, `\\wsl.localhost\<distro>\home\you\proj`, so
+  `allow-bind-sources` can name them. The bind is not recursive: a path on another
+  filesystem inside the distro, such as `/run/user`, arrives empty. `--raw-socket`
+  integrations are unchanged.
 - **The audit log says which WSL distro a call came from** (#656). A record of a call
   from a distro wired with `skrog wsl-integrate` carries `"origin":"<distro>"`, in
   `audit.log` and the Windows Event Log alike. It is also the groundwork for

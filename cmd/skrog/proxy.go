@@ -125,8 +125,10 @@ flags:
 		DialFailureReply: true,
 		// And learn which WSL distro a relayed connection came from (#656).
 		Origins: true,
-		Dialer:  dialer,
-		Logger:  log,
+		// And mount an integrated distro's own paths for its bind mounts.
+		DistroRoot: distroRoot(optsWithResolvedStateDir(opts).StateDir, log),
+		Dialer:     dialer,
+		Logger:     log,
 	}
 	if !*noRewrite {
 		// Guarded here too. This is the debug bridge, so the case is weaker

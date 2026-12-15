@@ -78,6 +78,13 @@ type Server struct {
 	// start with.
 	Origins bool
 
+	// DistroRoot, with Origins, answers where a WSL distro's root is visible
+	// to the engine, so bind sources from a connection relayed from that
+	// distro can be rewritten to it (#656). It may have to make the mount,
+	// and should refuse a distro that is not integrated. Called only for a
+	// create that binds one of the distro's own paths.
+	DistroRoot func(distro string) (string, error)
+
 	wg sync.WaitGroup
 
 	mu     sync.Mutex
@@ -232,6 +239,9 @@ func (s *Server) handle(ctx context.Context, client net.Conn) {
 		}
 		if o := OriginOf(client); o != "" {
 			log.Debug("connection from WSL distro", "distro", o)
+			if oc, ok := client.(*originConn); ok && s.DistroRoot != nil {
+				oc.root = func() (string, error) { return s.DistroRoot(o) }
+			}
 		}
 	}
 

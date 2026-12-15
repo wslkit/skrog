@@ -200,6 +200,16 @@ would be trivially bypassed.
 `c:/work` is the same root. **Named volumes are not binds** — `-v myvol:/data`
 carries only a name at create time, so this rule does not apply to it.
 
+**From a `wsl-integrate` distro, the distro's own paths are judged as
+`\\wsl.localhost\<distro>\...`** (#656). `docker run -v ~/proj:/src` in Ubuntu
+mounts Ubuntu's `/home/you/proj`, which from Windows is
+`\\wsl.localhost\Ubuntu\home\you\proj`, so that is what this rule sees and what
+you write to allow it. Paths that mean the engine's from any distro, `/mnt/...`
+(including your drives as `/mnt/c`), `/dev`, `/proc`, `/sys` and the docker
+socket, are judged as typed, as before. `deny-engine-socket` therefore refuses
+`-v /var/run/docker.sock:...` from a distro, but not `-v /:/host`, which there is
+the distro's root and holds no engine socket.
+
 > **But a volume that names a host path is judged as one.** A `local`-driver
 > volume *can* point at a directory:
 >

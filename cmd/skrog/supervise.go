@@ -390,9 +390,11 @@ flags:
 		DialFailureReply: true,
 		// And learn which WSL distro a relayed connection came from (#656).
 		Origins: true,
-		Logger:  log,
-		Handler: handler,
-		Metrics: metrics,
+		// And mount an integrated distro's own paths for its bind mounts.
+		DistroRoot: distroRoot(opts.StateDir, log),
+		Logger:     log,
+		Handler:    handler,
+		Metrics:    metrics,
 	}
 	sup := &supervise.Supervisor{
 		Engine:   engineImpl,

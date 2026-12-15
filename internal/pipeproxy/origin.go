@@ -61,6 +61,10 @@ type originConn struct {
 	net.Conn
 	r      *bufio.Reader
 	distro string
+	// root answers where the distro's root is visible to the engine, for
+	// rewriting its bind sources (#656). Nil when the server has no
+	// DistroRoot, and for a connection from Windows.
+	root func() (string, error)
 }
 
 func (c *originConn) Read(p []byte) (int, error) { return c.r.Read(p) }
