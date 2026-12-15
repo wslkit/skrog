@@ -14,6 +14,10 @@ useful than saying where the real one is.
 
 ### Added
 
+- **The audit log says which WSL distro a call came from** (#656). A record of a call
+  from a distro wired with `skrog wsl-integrate` carries `"origin":"<distro>"`, in
+  `audit.log` and the Windows Event Log alike. It is also the groundwork for
+  translating that distro's own paths in bind mounts.
 - **`skrog doctor` says what holds a published port under `publish-scope lan`** (#540).
   The relay could not bind a port another program held, such as IIS on 80 or SMB on
   445, and said so only in `supervisor.log`, while doctor reported the port as relayed.

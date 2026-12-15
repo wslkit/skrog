@@ -46,7 +46,7 @@ func TestPipeRelayCarriesHalfClose(t *testing.T) {
 	name := testPipe(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	conn, err := relayDial(ctx, t.TempDir(), name)
+	conn, _, err := relayDial(ctx, t.TempDir(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestPipeRelayLargePayload(t *testing.T) {
 	name := testPipe(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	conn, err := relayDial(ctx, t.TempDir(), name)
+	conn, _, err := relayDial(ctx, t.TempDir(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,12 +95,32 @@ func TestPipeRelayUsesTheRecordedEndpoint(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	conn, err := relayDial(ctx, dir, "")
+	conn, originOK, err := relayDial(ctx, dir, "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	// An endpoint record without the flag is an older supervisor's.
+	if originOK {
+		t.Error("origin preamble allowed by a record that does not advertise it")
 	}
 	var out bytes.Buffer
 	if err := relayStdio(conn, strings.NewReader("x"), &out); err != nil || out.String() != "got 1 bytes: X" {
 		t.Errorf("%q %v", out.String(), err)
+	}
+}
+
+// A supervisor that advertises it gets the origin preamble; the relay writes
+// it before the client's bytes, and a server that strips it sees the request
+// intact.
+func TestPipeRelayAdvertisedOrigin(t *testing.T) {
+	name := testPipe(t)
+	dir := t.TempDir()
+	if err := supervise.WriteEndpoint(dir, supervise.Endpoint{Pipe: name, Origin: true}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, originOK, err := relayDial(ctx, dir, ""); err != nil || !originOK {
+		t.Errorf("originOK = %v, err = %v; want true for an advertising supervisor", originOK, err)
 	}
 }

@@ -34,6 +34,9 @@ type Event struct {
 	Status    int    `json:"status,omitempty"`
 	Millis    int64  `json:"ms,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// Origin is the WSL distro a request was relayed from by
+	// `wsl-integrate` (#656); absent for a request from Windows.
+	Origin string `json:"origin,omitempty"`
 }
 
 // verPrefix is the optional /v1.44 API-version prefix the CLI sends.
@@ -131,6 +134,12 @@ func New(w io.Writer) *Logger { return &Logger{w: w, now: time.Now} }
 // writes one event. start is when the request was read, so the record carries
 // how long the call took.
 func (l *Logger) Observe(start time.Time, method, path, rawQuery string, status int, err error) {
+	l.ObserveFrom("", start, method, path, rawQuery, status, err)
+}
+
+// ObserveFrom is Observe for a request relayed from a WSL distro, recorded as
+// the event's origin.
+func (l *Logger) ObserveFrom(origin string, start time.Time, method, path, rawQuery string, status int, err error) {
 	action, ev := Classify(method, path, rawQuery)
 	if action == "" {
 		return
@@ -139,6 +148,7 @@ func (l *Logger) Observe(start time.Time, method, path, rawQuery string, status 
 	ev.Action = action
 	ev.Time = now.UTC().Format(timeFormat)
 	ev.Status = status
+	ev.Origin = origin
 	if !start.IsZero() {
 		ev.Millis = now.Sub(start).Milliseconds()
 	}

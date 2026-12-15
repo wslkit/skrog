@@ -70,6 +70,14 @@ type Server struct {
 	// just sees the close.
 	DialFailureReply bool
 
+	// Origins reads the origin preamble `pipe-relay --from-distro` puts in
+	// front of a connection relayed from a WSL distro (#656). Only for Docker
+	// API servers, like DialFailureReply: it waits for the client's first
+	// byte before relaying anything, which an HTTP client always sends first,
+	// and treats a leading NUL as the marker, which binary traffic may well
+	// start with.
+	Origins bool
+
 	wg sync.WaitGroup
 
 	mu     sync.Mutex
@@ -214,6 +222,18 @@ func (s *Server) handle(ctx context.Context, client net.Conn) {
 
 	s.track(engine)
 	defer s.untrack(engine)
+
+	// A connection relayed from an integrated WSL distro names it first
+	// (#656). The client conn the handler gets reads through the same buffer.
+	if s.Origins {
+		if client, err = readOrigin(client); err != nil {
+			log.Warn("refusing connection", "error", err)
+			return
+		}
+		if o := OriginOf(client); o != "" {
+			log.Debug("connection from WSL distro", "distro", o)
+		}
+	}
 
 	handler := s.Handler
 	if handler == nil {

@@ -169,7 +169,7 @@ func gatedProfile(target, linuxExe, stateDir string) string {
 		`  _skrog_dir="${XDG_RUNTIME_DIR:-/tmp/skrog-$(id -u)}"` + "\n" +
 		`  [ -d "$_skrog_dir" ] || mkdir -m 700 "$_skrog_dir" 2>/dev/null` + "\n" +
 		`  if [ -O "$_skrog_dir" ] && ` + RelayPath + ` -socket "$_skrog_dir/skrog-docker.sock" -- ` +
-		shQuote(linuxExe) + ` pipe-relay --state-dir ` + shQuote(stateDir) +
+		shQuote(linuxExe) + ` pipe-relay --from-distro ` + shQuote(target) + ` --state-dir ` + shQuote(stateDir) +
 		` 2>>"$_skrog_dir/skrog-relay.log"; then` + "\n" +
 		`    export DOCKER_HOST="unix://$_skrog_dir/skrog-docker.sock"` + "\n" +
 		"  fi\n" +

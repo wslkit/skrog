@@ -314,3 +314,25 @@ func TestSwitchReportsWriteFailuresOnce(t *testing.T) {
 		t.Errorf("OnWriteError = %v, want [failing ok]", got)
 	}
 }
+
+// A call relayed from a WSL distro (#656) carries its origin through Sinks
+// and Switch into the record, and a call from Windows has none.
+func TestOriginReachesTheRecordThroughSinks(t *testing.T) {
+	buf := &nopCloser{}
+	ss := Sinks{&Switch{
+		Enabled: func() bool { return true },
+		Open:    func() (io.WriteCloser, error) { return buf, nil },
+	}}
+	ss.ObserveFrom("Ubuntu", time.Now(), "POST", "/v1.45/containers/create", "name=x", 201, nil)
+	ss.Observe(time.Now(), "POST", "/v1.45/containers/create", "name=y", 201, nil)
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("got %d records: %q", len(lines), buf.String())
+	}
+	if !strings.Contains(lines[0], `"origin":"Ubuntu"`) {
+		t.Errorf("relayed record lacks its origin: %s", lines[0])
+	}
+	if strings.Contains(lines[1], `"origin"`) {
+		t.Errorf("Windows record has an origin: %s", lines[1])
+	}
+}

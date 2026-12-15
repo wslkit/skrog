@@ -65,6 +65,13 @@ Recorded actions: `image-pull`, `image-push`, `image-build`, `container-create`,
 `network-create`. Everything else (the `/_ping` and `/containers/json` polls
 docker makes constantly) is dropped, so the log stays meaningful.
 
+A call from a distro wired with `skrog wsl-integrate` carries `"origin"`, the
+distro's name, for example `"origin":"Ubuntu"`. A call from Windows has none.
+The name is what the distro's relay reported: it tells you which of your own
+distros a call came from, and is not a security boundary, since any process of
+yours could claim any of your distros. Calls from a distro wired with
+`--raw-socket` never reach the audit log at all.
+
 ## Windows Event Log
 
 The same records can go to the Windows Event Log, so Windows Event Forwarding,

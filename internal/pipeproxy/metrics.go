@@ -105,6 +105,10 @@ func (c countingConn) CloseWrite() error {
 	return nil
 }
 
+// Origin passes through the WSL distro a connection came from (#656), for the
+// same reason CloseWrite is spelled out above: embedding net.Conn hides it.
+func (c countingConn) Origin() string { return OriginOf(c.Conn) }
+
 // CloseWrite forwards a half-close to the wrapped engine connection. See
 // countingConn.CloseWrite.
 func (c countingRWC) CloseWrite() error {

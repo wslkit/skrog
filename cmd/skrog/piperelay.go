@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wslkit/skrog/internal/audit"
+	"github.com/wslkit/skrog/internal/pipeproxy"
 	"github.com/wslkit/skrog/internal/supervise"
 )
 
@@ -32,21 +34,40 @@ func runPipeRelay(args []string) int {
 		stateDir = fs.String("state-dir", "", "override Skrog's state directory")
 		pipe     = fs.String("pipe", "", "pipe to connect to (default: the one the supervisor serves)")
 		wait     = fs.Duration("wait", 30*time.Second, "how long to wait for a supervisor to come up")
+		from     = fs.String("from-distro", "", "the WSL distro this connection comes from, for the audit log and path handling")
 	)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
 	dir := stateDirFor(fs, *stateDir)
+	var preamble []byte
+	if *from != "" {
+		var err error
+		if preamble, err = pipeproxy.OriginPreamble(*from); err != nil {
+			fmt.Fprintf(os.Stderr, "skrog pipe-relay: --from-distro: %v\n", err)
+			return exitUsage
+		}
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), *wait)
 	defer cancel()
-	conn, err := relayDial(ctx, dir, *pipe)
+	conn, originOK, err := relayDial(ctx, dir, *pipe)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "skrog pipe-relay: %v\n", err)
 		return exitError
 	}
 	defer conn.Close()
 
+	// Before any of the client's bytes: the server reads it off the front.
+	// Only to a server that said it reads it; an older one would forward it
+	// to the engine as garbage, so there the origin is simply not told.
+	if !originOK {
+		preamble = nil
+	}
+	if _, err := conn.Write(preamble); err != nil {
+		fmt.Fprintf(os.Stderr, "skrog pipe-relay: %v\n", err)
+		return exitError
+	}
 	if err := relayStdio(conn, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "skrog pipe-relay: %v\n", err)
 		return exitError
@@ -58,28 +79,33 @@ func runPipeRelay(args []string) int {
 // supervisor recorded. With no supervisor, it starts one -- the same thing
 // `skrog start` would do -- and waits for its record, so the first docker
 // command in a distro after logon works rather than failing.
-func relayDial(ctx context.Context, stateDir, pipe string) (net.Conn, error) {
+//
+// originOK is whether the server reads the origin preamble, which only the
+// supervisor's endpoint record can say. An explicit --pipe gets false: it may
+// be anything, including an older `skrog proxy`.
+func relayDial(ctx context.Context, stateDir, pipe string) (conn net.Conn, originOK bool, err error) {
 	if pipe != "" {
-		return dialPipe(ctx, pipe)
+		c, err := dialPipe(ctx, pipe)
+		return c, false, err
 	}
 	if e, ok := supervise.ReadEndpoint(stateDir); ok && e.Pipe != "" {
 		if c, err := dialPipe(ctx, e.Pipe); err == nil {
-			return c, nil
+			return c, e.Origin, nil
 		}
 		// A record left by a supervisor that died: fall through and start one.
 	}
 	if err := spawnSupervisor(stateDir, ""); err != nil {
-		return nil, fmt.Errorf("no supervisor is serving the engine, and starting one failed: %w", err)
+		return nil, false, fmt.Errorf("no supervisor is serving the engine, and starting one failed: %w", err)
 	}
 	for {
 		if e, ok := supervise.ReadEndpoint(stateDir); ok && e.Pipe != "" {
 			if c, err := dialPipe(ctx, e.Pipe); err == nil {
-				return c, nil
+				return c, e.Origin, nil
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("started the supervisor, but it was not serving after %v; see `skrog logs`", relayWaitOf(ctx))
+			return nil, false, fmt.Errorf("started the supervisor, but it was not serving after %v; see `skrog logs`", relayWaitOf(ctx))
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
@@ -137,3 +163,14 @@ func relayIgnorable(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, os.ErrClosed) ||
 		errors.Is(err, io.ErrClosedPipe)
 }
+
+// The audit log must carry a relayed request's distro. The pipe server finds
+// that ability by type assertion, so a missing method would drop the origin
+// silently; these make it a compile error. Sinks is what the supervisor and
+// proxy actually pass (newAuditSinks), and the first version of this check
+// named only Logger, which the server never sees.
+var (
+	_ pipeproxy.OriginAuditSink = audit.Sinks(nil)
+	_ pipeproxy.OriginAuditSink = (*audit.Switch)(nil)
+	_ pipeproxy.OriginAuditSink = (*audit.Logger)(nil)
+)
