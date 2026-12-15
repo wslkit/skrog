@@ -58,8 +58,9 @@ func TestIntegrateWritesProfileAndRecords(t *testing.T) {
 		t.Fatalf("Integrate: %v", err)
 	}
 
-	if len(f.execs) != 1 {
-		t.Fatalf("%d execs, want 1", len(f.execs))
+	// The profile, then clearing any relay a gated integration left.
+	if len(f.execs) != 2 {
+		t.Fatalf("%d execs, want 2", len(f.execs))
 	}
 	joined := strings.Join(f.execs[0], " ")
 	if f.execs[0][0] != "Ubuntu" || f.execs[0][1] != "root" {
@@ -277,5 +278,17 @@ func TestRawCountSeparatesTransports(t *testing.T) {
 	m.Remove(ctx, "Debian")
 	if n, _ := m.RawCount(); n != 0 {
 		t.Errorf("after removing all: RawCount %d", n)
+	}
+}
+
+// Switching a gated distro to --raw-socket must not leave the relay behind.
+func TestRawIntegrateStopsAGatedRelay(t *testing.T) {
+	m, f := manager(t, "Ubuntu", "skrog-engine")
+	if err := m.Integrate(context.Background(), "Ubuntu", "skrog-engine", "/s"); err != nil {
+		t.Fatal(err)
+	}
+	last := strings.Join(f.execs[len(f.execs)-1], " ")
+	if !strings.Contains(last, "kill") || !strings.Contains(last, "rm -rf "+RelayDir) {
+		t.Errorf("raw integrate did not stop and delete the relay: %s", last)
 	}
 }
