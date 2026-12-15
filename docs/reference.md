@@ -1517,10 +1517,11 @@ policy, audit log and idle wake apply. It installs skrog-relay in the distro
 through WSL interop once per connection, about 70 ms each. Interop must be on
 in that distro.
 
---raw-socket instead points DOCKER_HOST at the engine socket shared at
-/mnt/wsl: no per-connection cost and no interop needed, but no policy, no
-audit, any user in the distro can use it, and it cannot wake an idle-stopped
-engine (run `skrog start` first, or keep idle-timeout off).
+--raw-socket instead points DOCKER_HOST at the engine socket, which Skrog
+shares at /mnt/wsl only while some distro is integrated this way: no
+per-connection cost and no interop needed, but no policy, no audit, every
+process in every one of your distros can reach it, and it cannot wake an
+idle-stopped engine (run `skrog start` first, or keep idle-timeout off).
 
 Both write /etc/profile.d/skrog.sh.
 
