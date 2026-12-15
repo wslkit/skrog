@@ -67,6 +67,11 @@ const (
 // Observe implements the bridge's audit sink: it reconciles the log's state
 // with the setting, then records the call if the log is on.
 func (s *Switch) Observe(start time.Time, method, path, rawQuery string, status int, err error) {
+	s.ObserveFrom("", start, method, path, rawQuery, status, err)
+}
+
+// ObserveFrom is Observe for a call relayed from a WSL distro (#656).
+func (s *Switch) ObserveFrom(origin string, start time.Time, method, path, rawQuery string, status int, err error) {
 	s.mu.Lock()
 	log := s.reconcileLocked()
 	s.mu.Unlock()
@@ -74,7 +79,7 @@ func (s *Switch) Observe(start time.Time, method, path, rawQuery string, status 
 	if log == nil {
 		return
 	}
-	log.Observe(start, method, path, rawQuery, status, err)
+	log.ObserveFrom(origin, start, method, path, rawQuery, status, err)
 }
 
 // reconcileLocked brings the open writer into line with the setting and
@@ -171,8 +176,13 @@ type Sinks []*Switch
 
 // Observe passes the call to every sink.
 func (ss Sinks) Observe(start time.Time, method, path, rawQuery string, status int, err error) {
+	ss.ObserveFrom("", start, method, path, rawQuery, status, err)
+}
+
+// ObserveFrom passes a call relayed from a WSL distro to every sink.
+func (ss Sinks) ObserveFrom(origin string, start time.Time, method, path, rawQuery string, status int, err error) {
 	for _, s := range ss {
-		s.Observe(start, method, path, rawQuery, status, err)
+		s.ObserveFrom(origin, start, method, path, rawQuery, status, err)
 	}
 }
 

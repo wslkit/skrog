@@ -123,8 +123,10 @@ flags:
 	srv := &pipeproxy.Server{
 		// Docker API clients: tell them why the engine is not there (#609).
 		DialFailureReply: true,
-		Dialer:           dialer,
-		Logger:           log,
+		// And learn which WSL distro a relayed connection came from (#656).
+		Origins: true,
+		Dialer:  dialer,
+		Logger:  log,
 	}
 	if !*noRewrite {
 		// Guarded here too. This is the debug bridge, so the case is weaker

@@ -23,6 +23,12 @@ type Endpoint struct {
 	// "why am I on skrog_engine", the question behind most of the DOCKER_HOST
 	// confusion (#272).
 	Reason string `json:"reason,omitempty"`
+	// Origin says the server reads the origin preamble `pipe-relay
+	// --from-distro` sends (#656). Recorded so a relay never sends it to an
+	// older supervisor, which would pass the NUL-led line on to the engine as
+	// the start of a garbled request -- the window between an upgrade
+	// replacing the binaries and the supervisor restarting onto them.
+	Origin bool `json:"origin,omitempty"`
 }
 
 func endpointPath(stateDir string) string {

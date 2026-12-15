@@ -174,6 +174,7 @@ func abandonBody(client net.Conn, engine io.ReadWriteCloser, bodySent <-chan err
 }
 
 func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, gate Gate, prov Provenance) error {
+	audit = withOrigin(audit, client)
 	clientR := bufio.NewReader(client)
 	engineR := bufio.NewReader(engine)
 

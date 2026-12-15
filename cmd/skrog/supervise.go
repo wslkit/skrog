@@ -272,7 +272,7 @@ flags:
 	// Best-effort in both directions. A status field must never be able to
 	// stop the bridge from running, or to keep it from shutting down.
 	if err := supervise.WriteEndpoint(opts.StateDir,
-		supervise.Endpoint{Pipe: selected, Reason: reason}); err != nil {
+		supervise.Endpoint{Pipe: selected, Reason: reason, Origin: true}); err != nil {
 		log.Warn("could not record the served endpoint; `skrog status` will not name it",
 			"error", err)
 	}
@@ -388,9 +388,11 @@ flags:
 	srv := &pipeproxy.Server{
 		// Docker API clients: tell them why the engine is not there (#609).
 		DialFailureReply: true,
-		Logger:           log,
-		Handler:          handler,
-		Metrics:          metrics,
+		// And learn which WSL distro a relayed connection came from (#656).
+		Origins: true,
+		Logger:  log,
+		Handler: handler,
+		Metrics: metrics,
 	}
 	sup := &supervise.Supervisor{
 		Engine:   engineImpl,
