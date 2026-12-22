@@ -49,8 +49,9 @@ Consequences worth understanding:
 - **A gated distro's files are visible to the engine** while it is integrated
   (#656). For bind mounts from that distro to work, Skrog binds its root at
   `/mnt/wsl/skrog/mounts/<distro>`, readable only by root, the first time a
-  container needs it. `--remove` takes it down. Any container you let mount
-  such a path reads and writes that distro as root, which is no more than a
+  container needs it. An engine start does the same for a distro whose
+  files a container or volume uses, which boots that distro. `--remove` takes it down.
+  Any container you let mount such a path reads and writes that distro as root, which is no more than a
   distro you integrate already allows, and policy can restrict it by naming the
   path as `\\wsl.localhost\<distro>\...`. Only a distro recorded as gated gets
   one, so a name a relay claims cannot expose or start any other distro.

@@ -25,7 +25,9 @@ func MountRoot(target string) string { return MountsDir + "/" + target }
 // The mounts folder is root-only: /mnt/wsl is visible to every distro in the
 // VM, and an ordinary user elsewhere has no business browsing this one's
 // files through it. dockerd runs as root and is unaffected.
-const ensureMountScript = `grep -qF " $1 " /proc/self/mounts && exit 0; mkdir -p "$1" && chmod 0700 "${1%/*}" && mount --bind / "$1"`
+//
+// A file at $1 is GuardScript's, left while the root could not be bound.
+const ensureMountScript = `grep -qF " $1 " /proc/self/mounts && exit 0; [ -d "$1" ] || rm -f "$1"; mkdir -p "$1" && chmod 0700 "${1%/*}" && mount --bind / "$1"`
 
 // mountFresh is how long a made mount is trusted before it is checked again.
 // The check is a wsl.exe round trip, and `docker compose up` creates many
@@ -68,8 +70,17 @@ func (m *Mounts) Root(distro string) (string, error) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if err := m.ensure(ctx, distro); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// ensure binds distro's root unless it already is, and trusts it for a while.
+func (m *Mounts) ensure(ctx context.Context, distro string) error {
+	dir := MountRoot(distro)
 	if out, err := m.Manager.WSL.Exec(ctx, distro, "root", "sh", "-c", ensureMountScript, "sh", dir); err != nil {
-		return "", fmt.Errorf("making %s's files visible to the engine at %s: %w %s", distro, dir, err, out)
+		return fmt.Errorf("making %s's files visible to the engine at %s: %w %s", distro, dir, err, out)
 	}
 
 	m.mu.Lock()
@@ -79,7 +90,7 @@ func (m *Mounts) Root(distro string) (string, error) {
 	m.until[distro] = m.clock().Add(mountFresh)
 	m.mu.Unlock()
 	m.Manager.log().Info("distro root visible to the engine", "distro", distro, "at", dir)
-	return dir, nil
+	return nil
 }
 
 func (m *Mounts) clock() time.Time {

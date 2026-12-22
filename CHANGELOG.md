@@ -28,9 +28,10 @@ useful than saying where the real one is.
   integrations are unchanged. A `local` volume that binds a path
   (`docker volume create -o type=none -o o=bind -o device=/home/you/data`, or a
   compose file's `driver_opts`) works the same way; `docker volume inspect` shows the
-  path the engine uses. The distro's root has to be made visible again after
-  `wsl --shutdown`, and a `docker start` or `restart` from that distro does it. One
-  from Windows, or a restart policy, does not.
+  path the engine uses. After `wsl --shutdown`, the next engine start makes the distro's
+  root visible again before any container runs, booting the distro if a container or
+  volume uses its files. If that fails, or the distro is no longer integrated, those
+  containers fail to start with an error instead of running on an empty directory.
 - **The audit log says which WSL distro a call came from** (#656). A record of a call
   from a distro wired with `skrog wsl-integrate` carries `"origin":"<distro>"`, in
   `audit.log` and the Windows Event Log alike. It is also the groundwork for
