@@ -2366,23 +2366,34 @@ c -X POST http://localhost/containers/`+name+`/start`)
 		t.Errorf("after an engine start, the restarted container reads %q (%v); want from-ubuntu", out, err)
 	}
 
-	// Nothing but the restore needed Ubuntu, so WSL stops it once it is idle.
-	// The container must keep its files: a write has to reach Ubuntu's disk.
-	idle := false
-	for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(3 * time.Second) {
-		list, _ := run(t, 30*time.Second, "wsl.exe", "--list", "--running", "--quiet")
-		if idle = !strings.Contains(list, "Ubuntu"); idle {
-			break
-		}
-	}
-	t.Logf("Ubuntu went idle and stopped: %v", idle)
+	// Nothing but the restore needs Ubuntu, so WSL may stop it under the
+	// container, as it does an idle distro. Terminated here, because on the
+	// runner it did not go idle within 90 s. The container must keep its
+	// files: a read has to come from Ubuntu's disk, not the page cache, and a
+	// write has to reach it.
+	out, err = run(t, time.Minute, "wsl.exe", "--terminate", "Ubuntu")
+	must(t, out, err, "wsl --terminate Ubuntu")
 	time.Sleep(5 * time.Second) // let WSL finish with its disk
+	if list, err := run(t, 30*time.Second, "wsl.exe", "--list", "--running", "--quiet"); err != nil || strings.Contains(list, "Ubuntu") {
+		t.Errorf("Ubuntu is still running after --terminate (%v):\n%s", err, list)
+	}
+	out, err = run(t, time.Minute, "wsl.exe", "-d", distro, "-u", "root", "--exec", "sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches")
+	must(t, out, err, "dropping the VM's page cache")
+	out, err = dockerE(t, s, time.Minute, "exec", name, "cat", "/t/in")
+	if err != nil || out != "from-ubuntu" {
+		t.Errorf("with Ubuntu stopped, the container reads %q (%v); want from-ubuntu", out, err)
+	}
 	out, err = dockerE(t, s, time.Minute, "exec", name, "sh", "-c", "echo late > /t/late && sync && cat /t/late")
 	if err != nil || out != "late" {
-		t.Errorf("writing after Ubuntu stopped = %q (%v)", out, err)
+		t.Errorf("with Ubuntu stopped, writing = %q (%v)", out, err)
 	}
-	if out, err := ubuntu("", `cat "$HOME/skrog-e2e-restart/late"`); err != nil || out != "late" {
+	if out, err := ubuntu("", `cat "$HOME/skrog-e2e-restart/late"; echo back > "$HOME/skrog-e2e-restart/back"`); err != nil || out != "late" {
 		t.Errorf("Ubuntu reads %q (%v) after it started again; want the container's write", out, err)
+	}
+	// And the two still share one filesystem once Ubuntu is back.
+	out, err = dockerE(t, s, time.Minute, "exec", name, "cat", "/t/back")
+	if err != nil || out != "back" {
+		t.Errorf("the container reads %q (%v) of what Ubuntu wrote after it started again; want back", out, err)
 	}
 
 	// Where the files cannot be made visible, here because Ubuntu is no
