@@ -94,6 +94,12 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **An engine that dies during a stalled upload no longer leaves the connection stuck**
+  (found in a code review). If the client had gone quiet partway through a `docker
+  build` or `docker load` when the engine went away, the bridge waited for the rest of
+  the upload with no time limit. The connection then counted as open until the client
+  went away, which kept the engine from idle-stopping. #435 fixed the same wait for an
+  engine that had answered; this covers one that never does.
 - **Policy reads a bind's source the way the bridge does.** It took any one-character
   first field for a Windows drive letter, so a Linux bind with options, such as
   `-v /:/host:ro`, was judged as the source `/:/host` rather than `/`. A drive is now a

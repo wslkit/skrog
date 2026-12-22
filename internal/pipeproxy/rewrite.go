@@ -293,8 +293,18 @@ func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, g
 
 		resp, err := http.ReadResponse(engineR, req)
 		if err != nil {
-			if werr := <-bodySent; werr != nil {
-				return fmt.Errorf("forward request: %w", werr)
+			// The writer may be parked reading a client that has gone quiet,
+			// which nothing the engine does can end, so this wait is bounded
+			// like the one after a final response. A write error that arrives
+			// within the grace is the better diagnosis; one that abandonBody
+			// provokes is our own doing and says nothing.
+			select {
+			case werr := <-bodySent:
+				if werr != nil {
+					return fmt.Errorf("forward request: %w", werr)
+				}
+			case <-time.After(bodyGrace):
+				abandonBody(client, engine, bodySent)
 			}
 			// EOF on the very first response means the engine never answered —
 			// down, or a dead socket — which must surface, not be filtered as
@@ -313,13 +323,11 @@ func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, g
 		for resp.StatusCode >= 100 && resp.StatusCode < 200 && resp.StatusCode != http.StatusSwitchingProtocols {
 			trace("RSP %d (interim) for %s", resp.StatusCode, req.URL.Path)
 			if werr := writeResponseHead(client, resp); werr != nil {
-				engine.Close() // unblock the body writer before leaving
-				<-bodySent
+				abandonBody(client, engine, bodySent)
 				return werr
 			}
 			if resp, err = http.ReadResponse(engineR, req); err != nil {
-				engine.Close()
-				<-bodySent
+				abandonBody(client, engine, bodySent)
 				return fmt.Errorf("read response after interim: %w", err)
 			}
 		}

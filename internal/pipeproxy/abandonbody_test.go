@@ -2,6 +2,7 @@ package pipeproxy_test
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -198,5 +199,67 @@ func TestHijackIsRefusedWhileTheBodyWriterIsLive(t *testing.T) {
 	}
 	if s := <-got; strings.Contains(s, "101") {
 		t.Errorf("a 101 reached the client, so the raw relay was entered: %q", s)
+	}
+}
+
+// The engine going away while the client is stalled mid-upload must not wedge
+// the connection either. #435 bounded the wait for the body writer where the
+// engine had ANSWERED; the paths where it dies without a final answer still
+// waited for the writer with no limit, and closing the engine does not reach a
+// writer blocked reading the client.
+func TestEngineLostDuringStalledUploadDoesNotWedge(t *testing.T) {
+	cases := []struct {
+		name        string
+		interim     string
+		unreachable bool
+	}{
+		{"before any response", "", true},
+		{"after an interim response", "HTTP/1.1 102 Processing\r\n\r\n", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			client, bridgeClient := net.Pipe()
+			engineSide, bridgeEngine := net.Pipe()
+			defer client.Close()
+			defer engineSide.Close()
+
+			done := make(chan error, 1)
+			go func() { done <- pipeproxy.RewriteBinds(bridgeClient, bridgeEngine) }()
+
+			// Engine: read the head, then die. Not the body bytes: the bridge may
+			// still be buffering those, and waiting for them would hang the stub.
+			go func() {
+				br := bufio.NewReader(engineSide)
+				for {
+					line, err := br.ReadString('\n')
+					if err != nil {
+						return
+					}
+					if line == "\r\n" {
+						break
+					}
+				}
+				io.WriteString(engineSide, c.interim)
+				engineSide.Close()
+			}()
+			go func() {
+				client.Write([]byte("POST /images/load HTTP/1.1\r\nHost: d\r\nContent-Length: 1048576\r\n\r\n"))
+				client.Write(make([]byte, 16))
+			}()
+			go io.Copy(io.Discard, client)
+
+			// Under abandonGrace: the writer must be unblocked, not waited out.
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Error("losing the engine mid-request returned no error")
+				}
+				if got := errors.Is(err, pipeproxy.ErrEngineUnreachable); got != c.unreachable {
+					t.Errorf("errors.Is(err, ErrEngineUnreachable) = %v, want %v; err: %v", got, c.unreachable, err)
+				}
+			case <-time.After(4 * time.Second):
+				t.Fatal("RewriteBinds did not return after the engine went away during a stalled upload")
+			}
+		})
 	}
 }
