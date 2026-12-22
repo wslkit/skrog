@@ -231,8 +231,8 @@ func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, g
 			}
 		}
 
-		if isVolumeCreate(req) && gate != nil {
-			denied, err := judgeVolumeCreate(req, gate)
+		if isVolumeCreate(req) && (gate != nil || root != nil) {
+			denied, err := rewriteVolumeCreate(req, gate, distro, root)
 			switch {
 			case denied != nil:
 				observe(audit, reqStart, req, http.StatusForbidden, denied)
@@ -272,6 +272,17 @@ func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, g
 				// ask for; report it as the API would.
 				observe(audit, reqStart, req, http.StatusBadRequest, err)
 				return writeError(client, http.StatusBadRequest, err)
+			}
+		}
+
+		// A container made earlier may use the distro's files, and the mount
+		// that shows them to the engine is gone after `wsl --shutdown`. Without
+		// it dockerd mounts an empty directory for a bind, and cannot mount a
+		// volume at all. Not fatal: which containers need it is not known
+		// here, and one that does not must still start.
+		if root != nil && isContainerStart(req) {
+			if _, err := root(); err != nil {
+				trace("START %s: the distro's files are not visible to the engine: %v", req.URL.Path, err)
 			}
 		}
 
@@ -524,6 +535,13 @@ func isContainerCreate(req *http.Request) bool {
 	return req.Method == http.MethodPost && containerCreatePath.MatchString(req.URL.Path)
 }
 
+// containerStartPath matches the calls that mount a container's volumes again.
+var containerStartPath = regexp.MustCompile(`^(/v[0-9.]+)?/containers/[^/]+/(start|restart)$`)
+
+func isContainerStart(req *http.Request) bool {
+	return req.Method == http.MethodPost && containerStartPath.MatchString(req.URL.Path)
+}
+
 // volumeCreatePath matches POST /volumes/create (#419).
 var volumeCreatePath = regexp.MustCompile(`^(/v[0-9.]+)?/volumes/create$`)
 
@@ -545,18 +563,63 @@ type VolumeGate interface {
 	DenyVolumeCreate(body map[string]any) (reason string, denied bool)
 }
 
-// judgeVolumeCreate reads the body, asks the gate, and restores it either way.
+// rewriteVolumeCreate asks the gate about a volume create and, for a connection
+// from an integrated WSL distro, points a device that is the distro's own path
+// at where the engine sees it. distro and root are as for rewriteCreateBody.
 //
-// Read-only: unlike a container create there is nothing to rewrite. The device
-// is a GUEST path, because dockerd is what will open it -- so it must not be
-// translated, and the gate maps it back to Windows form itself for comparison
-// against the allowlist.
-func judgeVolumeCreate(req *http.Request, gate Gate) (denied, err error) {
-	vg, ok := gate.(VolumeGate)
-	if !ok {
+// From Windows nothing is rewritten. The device is a GUEST path, because
+// dockerd is what will open it -- so it must not be translated, and the gate
+// maps it back to Windows form itself for comparison against the allowlist.
+func rewriteVolumeCreate(req *http.Request, gate Gate, distro string, root func() (string, error)) (denied, err error) {
+	if vg, ok := gate.(VolumeGate); ok {
+		denied, err := judgeBody(req, "volume create", func(body map[string]any) (string, bool) {
+			if distro != "" {
+				opts, _ := apibody.Map(body, "DriverOpts")
+				mapDistroDevice(apibody.String(body, "Driver"), opts, intoUNC(distro)) // cannot fail
+			}
+			return vg.DenyVolumeCreate(body)
+		})
+		if denied != nil || err != nil {
+			return denied, err
+		}
+	}
+	if root == nil || req.Body == nil {
 		return nil, nil
 	}
-	return judgeBody(req, "volume create", vg.DenyVolumeCreate)
+
+	raw, err := io.ReadAll(req.Body)
+	req.Body.Close()
+	if err != nil {
+		return nil, fmt.Errorf("read volume create body: %w", err)
+	}
+	req.Body = io.NopCloser(bytes.NewReader(raw))
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var body map[string]any
+	if err := dec.Decode(&body); err != nil {
+		return nil, nil // empty, or for the engine to reject
+	}
+	opts, _ := apibody.Map(body, "DriverOpts")
+	changed, err := mapDistroDevice(apibody.String(body, "Driver"), opts, intoRoot(root))
+	if err != nil || !changed {
+		return nil, err
+	}
+	return nil, setBody(req, body)
+}
+
+// setBody replaces a request's JSON body.
+func setBody(req *http.Request, body map[string]any) error {
+	out, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("re-encode request body: %w", err)
+	}
+	req.Body = io.NopCloser(bytes.NewReader(out))
+	req.ContentLength = int64(len(out))
+	// The rewrite changes the length, so a stale Content-Length header would
+	// desynchronize the stream. Drop any chunked framing for the same reason.
+	req.Header.Del("Content-Length")
+	req.TransferEncoding = nil
+	return nil
 }
 
 // execCreatePath matches POST /containers/{id}/exec (#581). The id is a name
@@ -735,17 +798,7 @@ func rewriteCreateBody(req *http.Request, gate Gate, prov Provenance, distro str
 		return nil, nil
 	}
 
-	out, err := json.Marshal(body)
-	if err != nil {
-		return nil, fmt.Errorf("re-encode create body: %w", err)
-	}
-	req.Body = io.NopCloser(bytes.NewReader(out))
-	req.ContentLength = int64(len(out))
-	// The rewrite changes the length, so a stale Content-Length header would
-	// desynchronize the stream. Drop any chunked framing for the same reason.
-	req.Header.Del("Content-Length")
-	req.TransferEncoding = nil
-	return nil, nil
+	return nil, setBody(req, body)
 }
 
 // translateHostConfig rewrites HostConfig.Binds and the source of any bind-type
@@ -796,6 +849,15 @@ func translateHostConfig(body map[string]any, root func() (string, error)) (bool
 			// An npipe mount (`--mount type=npipe,src=\\.\pipe\docker_engine`)
 			// is the Windows spelling of "bind me the engine socket" (#164).
 			t, _ := mount["Type"].(string)
+			if root != nil && strings.EqualFold(apibody.String(mount, "Type"), "volume") {
+				driver, opts := inlineVolumeOptions(mount)
+				did, err := mapDistroDevice(driver, opts, intoRoot(root))
+				if err != nil {
+					return false, err
+				}
+				changed = changed || did
+				continue
+			}
 			if t != "bind" && t != "npipe" {
 				continue
 			}

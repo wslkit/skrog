@@ -136,6 +136,12 @@ var Guarded = []string{
 	"ReadonlyPaths",
 	"VolumeOptions",
 	"DriverConfig",
+	// The volume options themselves, on a volume create and inline in a
+	// container create. dockerd merges two spellings into one map, so
+	// {"DriverOpts":{...},"driveropts":{"device":"/x"}} gave it a device the
+	// gate never saw.
+	"DriverOpts",
+	"Options",
 }
 
 func guarded(folded string) bool {

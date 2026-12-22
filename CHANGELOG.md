@@ -25,7 +25,12 @@ useful than saying where the real one is.
   in their Windows spelling, `\\wsl.localhost\<distro>\home\you\proj`, so
   `allow-bind-sources` can name them. The bind is not recursive: a path on another
   filesystem inside the distro, such as `/run/user`, arrives empty. `--raw-socket`
-  integrations are unchanged.
+  integrations are unchanged. A `local` volume that binds a path
+  (`docker volume create -o type=none -o o=bind -o device=/home/you/data`, or a
+  compose file's `driver_opts`) works the same way; `docker volume inspect` shows the
+  path the engine uses. The distro's root has to be made visible again after
+  `wsl --shutdown`, and a `docker start` or `restart` from that distro does it. One
+  from Windows, or a restart policy, does not.
 - **The audit log says which WSL distro a call came from** (#656). A record of a call
   from a distro wired with `skrog wsl-integrate` carries `"origin":"<distro>"`, in
   `audit.log` and the Windows Event Log alike. It is also the groundwork for
@@ -94,6 +99,11 @@ useful than saying where the real one is.
 
 ### Fixed
 
+- **`allow-bind-sources` and `deny-engine-socket` could be avoided by spelling a volume's
+  options twice** (found in a code review). A request with both `DriverOpts` and
+  `driveropts`, or `Options` and `options` inline in a container create, had one judged
+  while dockerd merged the two. Such a request is now refused, as it already was for
+  the other fields the policy reads. The docker CLI never sends one.
 - **An engine that dies during a stalled upload no longer leaves the connection stuck**
   (found in a code review). If the client had gone quiet partway through a `docker
   build` or `docker load` when the engine went away, the bridge waited for the rest of

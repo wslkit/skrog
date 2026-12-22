@@ -208,7 +208,8 @@ you write to allow it. Paths that mean the engine's from any distro, `/mnt/...`
 (including your drives as `/mnt/c`), `/dev`, `/proc`, `/sys` and the docker
 socket, are judged as typed, as before. `deny-engine-socket` therefore refuses
 `-v /var/run/docker.sock:...` from a distro, but not `-v /:/host`, which there is
-the distro's root and holds no engine socket.
+the distro's root and holds no engine socket. A `local` volume whose `device` is
+the distro's own path is judged the same way.
 
 > **But a volume that names a host path is judged as one.** A `local`-driver
 > volume *can* point at a directory:
@@ -229,7 +230,8 @@ the distro's root and holds no engine socket.
 >
 > - **A device that is not under a Windows drive is refused** — `device=/`,
 >   `/etc`, `/var/lib/docker`. They are under no allowed root, and refusing is
->   the point of the rule.
+>   the point of the rule. From a `wsl-integrate` distro those are the distro's
+>   paths, so there a rule naming `\\wsl.localhost\<distro>\...` can allow them.
 > - **A third-party volume driver is refused while this rule is in force**,
 >   because its options are its own vocabulary and Skrog cannot tell whether
 >   they name a host path. Saying "checked" would be a lie. The `local` driver
