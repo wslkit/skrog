@@ -85,6 +85,11 @@ type Server struct {
 	// create that binds one of the distro's own paths.
 	DistroRoot func(distro string) (string, error)
 
+	// DistroResolve, with DistroRoot, follows the symlinks in a distro's own
+	// absolute paths, answering one path for each. Without it a path is used as
+	// typed.
+	DistroResolve func(distro string, paths []string) ([]string, error)
+
 	wg sync.WaitGroup
 
 	mu     sync.Mutex
@@ -241,6 +246,9 @@ func (s *Server) handle(ctx context.Context, client net.Conn) {
 			log.Debug("connection from WSL distro", "distro", o)
 			if oc, ok := client.(*originConn); ok && s.DistroRoot != nil {
 				oc.root = func() (string, error) { return s.DistroRoot(o) }
+				if s.DistroResolve != nil {
+					oc.resolve = func(paths []string) ([]string, error) { return s.DistroResolve(o, paths) }
+				}
 			}
 		}
 	}

@@ -120,15 +120,17 @@ flags:
 	}
 
 	dialer := engineDialer(targetDistro, *socketPath, opts.StateDir, log)
+	mounts := distroMounts(optsWithResolvedStateDir(opts).StateDir, log)
 	srv := &pipeproxy.Server{
 		// Docker API clients: tell them why the engine is not there (#609).
 		DialFailureReply: true,
 		// And learn which WSL distro a relayed connection came from (#656).
 		Origins: true,
 		// And mount an integrated distro's own paths for its bind mounts.
-		DistroRoot: distroRoot(optsWithResolvedStateDir(opts).StateDir, log),
-		Dialer:     dialer,
-		Logger:     log,
+		DistroRoot:    mounts.Root,
+		DistroResolve: mounts.Resolve,
+		Dialer:        dialer,
+		Logger:        log,
 	}
 	if !*noRewrite {
 		// Guarded here too. This is the debug bridge, so the case is weaker

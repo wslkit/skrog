@@ -127,12 +127,11 @@ Undo anytime with: skrog wsl-integrate --remove %s
 	return exitOK
 }
 
-// distroRoot is the pipe server's DistroRoot: an integrated distro's root,
-// bound where the engine can see it, for rewriting that distro's bind
-// sources (#656).
-func distroRoot(stateDir string, log *slog.Logger) func(string) (string, error) {
-	m := &integrate.Mounts{Manager: &integrate.Manager{WSL: &wsl.Local{}, StateDir: stateDir, Logger: log}}
-	return m.Root
+// distroMounts provides the pipe server's DistroRoot and DistroResolve: an
+// integrated distro's root, bound where the engine can see it, and where the
+// symlinks in its paths lead, for rewriting that distro's bind sources (#656).
+func distroMounts(stateDir string, log *slog.Logger) *integrate.Mounts {
+	return &integrate.Mounts{Manager: &integrate.Manager{WSL: &wsl.Local{}, StateDir: stateDir, Logger: log}}
 }
 
 // syncSocketShare makes the engine's /mnt/wsl share match the recorded

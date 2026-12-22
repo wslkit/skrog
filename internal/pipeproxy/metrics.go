@@ -112,6 +112,10 @@ func (c countingConn) Origin() string { return OriginOf(c.Conn) }
 // distroRoot passes through the same way, for the bind rewrite.
 func (c countingConn) distroRoot() func() (string, error) { return distroRootOf(c.Conn) }
 
+func (c countingConn) distroResolve() func([]string) ([]string, error) {
+	return distroResolveOf(c.Conn)
+}
+
 // CloseWrite forwards a half-close to the wrapped engine connection. See
 // countingConn.CloseWrite.
 func (c countingRWC) CloseWrite() error {

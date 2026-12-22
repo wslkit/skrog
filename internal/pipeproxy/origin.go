@@ -65,6 +65,8 @@ type originConn struct {
 	// rewriting its bind sources (#656). Nil when the server has no
 	// DistroRoot, and for a connection from Windows.
 	root func() (string, error)
+	// resolve follows symlinks in the distro's own paths; nil like root.
+	resolve func([]string) ([]string, error)
 }
 
 func (c *originConn) Read(p []byte) (int, error) { return c.r.Read(p) }

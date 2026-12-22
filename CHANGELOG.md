@@ -32,6 +32,9 @@ useful than saying where the real one is.
   root visible again before any container runs, booting the distro if a container or
   volume uses its files. If that fails, or the distro is no longer integrated, those
   containers fail to start with an error instead of running on an empty directory.
+  Symlinks in a distro's path are followed inside that distro, so an absolute one
+  leads to the distro's file and not to the same path in the engine; policy judges
+  the real path, and `docker inspect` shows it.
 - **The audit log says which WSL distro a call came from** (#656). A record of a call
   from a distro wired with `skrog wsl-integrate` carries `"origin":"<distro>"`, in
   `audit.log` and the Windows Event Log alike. It is also the groundwork for

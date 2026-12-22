@@ -176,6 +176,7 @@ func abandonBody(client net.Conn, engine io.ReadWriteCloser, bodySent <-chan err
 func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, gate Gate, prov Provenance) error {
 	audit = withOrigin(audit, client)
 	root := distroRootOf(client)
+	resolve := distroResolveOf(client)
 	var distro string
 	if root != nil {
 		distro = OriginOf(client)
@@ -228,6 +229,14 @@ func rewriteBinds(client net.Conn, engine io.ReadWriteCloser, audit AuditSink, g
 				observe(audit, reqStart, req, http.StatusForbidden, denied)
 				trace("DENY %s %s: %v", req.Method, req.URL.Path, denied)
 				return writeError(client, http.StatusForbidden, denied)
+			}
+		}
+
+		// Before the gate, which has to judge the file that will be mounted.
+		if resolve != nil && (isContainerCreate(req) || isVolumeCreate(req)) {
+			if err := resolveLinks(req, resolve); err != nil {
+				observe(audit, reqStart, req, http.StatusBadRequest, err)
+				return writeError(client, http.StatusBadRequest, err)
 			}
 		}
 
