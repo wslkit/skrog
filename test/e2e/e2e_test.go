@@ -2517,18 +2517,46 @@ func stageInterrupt(t *testing.T, s *state) {
 
 func stageVsockServed(t *testing.T, s *state) {
 	// The suite installed from the published release, so this asserts the
-	// shipping artifact chain end to end: the rootfs carries skrog-agent,
-	// the proxy's vsock dialer reached it, and no connection needed the socat
-	// fallback. The fallback logs one edge-triggered warning the moment it is
-	// first used; its absence over a suite's worth of traffic means the fast
-	// path served everything.
+	// shipping artifact chain end to end: the rootfs carries skrog-agent, and
+	// the proxy's vsock dialer reached it over a suite's worth of traffic.
 	logBytes, err := os.ReadFile(filepath.Join(s.stateDir, "proxy-e2e.log"))
 	if err != nil {
 		t.Fatalf("reading proxy log: %v", err)
 	}
-	if strings.Contains(string(logBytes), "fallback transport") {
-		t.Error("proxy degraded to the socat fallback; the published rootfs should carry a reachable skrog-agent")
+	if bad := unexpectedFallback(string(logBytes)); bad != "" {
+		t.Errorf("proxy degraded to the socat fallback; the published rootfs should carry a reachable skrog-agent: %s", bad)
 	}
+}
+
+// unexpectedFallback returns why a proxy log shows more use of the socat
+// fallback than an engine start explains, or "".
+//
+// The fallback logs a line when it is first used and another on recovery. A
+// connection made while the engine is starting can find the agent not up yet
+// and fall back, by design (run 51183107398). That is fine if the fast path
+// comes back; a fallback at any other time, or one never recovered from, is
+// not.
+func unexpectedFallback(log string) string {
+	starting, degraded := false, ""
+	for _, line := range strings.Split(log, "\n") {
+		switch {
+		case strings.Contains(line, "engine is down; starting it"):
+			starting = true
+		case strings.Contains(line, `msg="engine recovered"`):
+			starting = false
+		case strings.Contains(line, "using fallback transport"):
+			if !starting {
+				return "not during an engine start: " + strings.TrimSpace(line)
+			}
+			degraded = strings.TrimSpace(line)
+		case strings.Contains(line, "recovered to the fast path"):
+			degraded = ""
+		}
+	}
+	if degraded != "" {
+		return "never recovered: " + degraded
+	}
+	return ""
 }
 
 func stageUninstall(t *testing.T, s *state) {
