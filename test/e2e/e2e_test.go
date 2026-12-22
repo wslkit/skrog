@@ -2187,8 +2187,15 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 	// the engine socket shared at /mnt/wsl/<distro>/docker.sock with
 	// --raw-socket, which is the only time that share exists; --remove
 	// unwires cleanly and withdraws it.
+	requireUbuntu := os.Getenv("SKROG_E2E_REQUIRE_UBUNTU") != ""
 	list, _ := run(t, 30*time.Second, "wsl.exe", "--list", "--quiet")
 	if !strings.Contains(strings.ReplaceAll(list, "\x00", ""), "Ubuntu") {
+		// CI installs one and says so. Without this a failed install read as
+		// a pass, and for as long as the runner had no Ubuntu every nightly
+		// skipped this stage unnoticed.
+		if requireUbuntu {
+			t.Fatalf("SKROG_E2E_REQUIRE_UBUNTU is set and there is no Ubuntu distro:\n%s", list)
+		}
 		t.Skip("no Ubuntu distro to integrate against")
 	}
 	// Never clobber a real integration: if the user's Ubuntu already carries
@@ -2209,6 +2216,9 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 		t.Errorf("%s is shared with no raw-socket integration", sock)
 	}
 	_, curlErr := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu", "--", "sh", "-c", "command -v curl")
+	if requireUbuntu && curlErr != nil {
+		t.Fatalf("SKROG_E2E_REQUIRE_UBUNTU is set and Ubuntu has no curl, which most of this stage needs: %v", curlErr)
+	}
 
 	// The default transport is gated: skrog-relay in Ubuntu, through
 	// skrog.exe and this suite's supervisor. A login shell must start the
