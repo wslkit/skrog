@@ -156,6 +156,8 @@ func TestAcceptance(t *testing.T) {
 		// on the machine down, so everything that wants a warm one has gone
 		// first (#465).
 		{"EmulationSurvivesAShutdown", stageEmulation, partShutdown},
+		// Runs `wsl --shutdown` as well (#702).
+		{"DistroFilesSurviveAShutdown", stageDistroFilesShutdown, partShutdown},
 		// Also runs `wsl --shutdown`, twice, and edits ~/.wslconfig (#641).
 		{"VirtiofsOwnershipRecorded", stageVirtiofsOwnership, partShutdown},
 		{"Uninstall", stageUninstall, partBoth},
@@ -2181,6 +2183,110 @@ func stageIdle(t *testing.T, s *state) {
 	}
 }
 
+// needUbuntu skips a stage that wires the Ubuntu distro when there is none,
+// or when it carries someone's real integration.
+func needUbuntu(t *testing.T) {
+	t.Helper()
+	list, _ := run(t, 30*time.Second, "wsl.exe", "--list", "--quiet")
+	if !strings.Contains(strings.ReplaceAll(list, "\x00", ""), "Ubuntu") {
+		// CI installs one and says so. Without this a failed install read as
+		// a pass, and for as long as the runner had no Ubuntu every nightly
+		// skipped this stage unnoticed.
+		if os.Getenv("SKROG_E2E_REQUIRE_UBUNTU") != "" {
+			t.Fatalf("SKROG_E2E_REQUIRE_UBUNTU is set and there is no Ubuntu distro:\n%s", list)
+		}
+		t.Skip("no Ubuntu distro to integrate against")
+	}
+	// Never clobber a real integration: if the user's Ubuntu already carries
+	// the profile script, the stage's --remove would delete theirs.
+	if _, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
+		"--", "test", "-f", "/etc/profile.d/skrog.sh"); err == nil {
+		t.Skip("Ubuntu already has a skrog integration; not touching it")
+	}
+}
+
+// inUbuntu runs a script in Ubuntu's login shell, as user or, for "", as its
+// default user.
+func inUbuntu(t *testing.T, user, script string) (string, error) {
+	t.Helper()
+	args := []string{"-d", "Ubuntu"}
+	if user != "" {
+		args = append(args, "-u", user)
+	}
+	return run(t, 2*time.Minute, "wsl.exe", append(args, "--exec", "bash", "-lc", script)...)
+}
+
+// stageDistroFilesShutdown is the case restoring a distro's files exists for
+// (#702): `wsl --shutdown` takes the bind that shows them to the engine, and
+// the containers using them come back with the engine. One comes back by its
+// restart policy; the other, on a volume, is started from Windows. Neither
+// start comes from Ubuntu, which used to be the only one that worked.
+func stageDistroFilesShutdown(t *testing.T, s *state) {
+	needUbuntu(t)
+	if _, err := inUbuntu(t, "", "command -v curl"); err != nil {
+		if os.Getenv("SKROG_E2E_REQUIRE_UBUNTU") != "" {
+			t.Fatalf("SKROG_E2E_REQUIRE_UBUNTU is set and Ubuntu has no curl: %v", err)
+		}
+		t.Skip("no curl in Ubuntu to reach the engine with")
+	}
+	const policy, manual, volume = "skrog-e2e-policy", "skrog-e2e-manual", "skrog-e2e-shutdown"
+	bootID := func() string {
+		t.Helper()
+		out, err := run(t, time.Minute, "wsl.exe", "-d", distro, "--exec", "cat", "/proc/sys/kernel/random/boot_id")
+		must(t, out, err, "reading the VM's boot id")
+		return out
+	}
+
+	out, err := run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "Ubuntu")
+	must(t, out, err, "skrog wsl-integrate Ubuntu")
+	defer run(t, time.Minute, s.skrog, "wsl-integrate", "--state-dir", s.stateDir, "--remove", "Ubuntu")
+	defer inUbuntu(t, "", `rm -rf "$HOME/skrog-e2e-shutdown"`)
+	defer dockerE(t, s, time.Minute, "volume", "rm", "-f", volume)
+	defer dockerE(t, s, time.Minute, "rm", "-f", policy, manual)
+
+	out, err = dockerE(t, s, 3*time.Minute, "pull", "alpine:latest")
+	must(t, out, err, "pulling alpine")
+	out, err = inUbuntu(t, "", `set -e
+d=$HOME/skrog-e2e-shutdown; rm -rf "$d"; mkdir -p "$d"; echo from-ubuntu > "$d/in"
+c() { curl -sS --fail-with-body --max-time 60 --unix-socket "${DOCKER_HOST#unix://}" -H 'Content-Type: application/json' "$@"; }
+c -d '{"Name":"`+volume+`","Driver":"local","DriverOpts":{"type":"none","o":"bind","device":"'"$d"'"}}' http://localhost/volumes/create
+c -d '{"Image":"alpine:latest","Cmd":["sleep","100000"],"HostConfig":{"Init":true,"RestartPolicy":{"Name":"always"},"Binds":["'"$d"':/t"]}}' 'http://localhost/containers/create?name=`+policy+`'
+c -d '{"Image":"alpine:latest","Cmd":["sleep","100000"],"HostConfig":{"Init":true,"Binds":["`+volume+`:/t"]}}' 'http://localhost/containers/create?name=`+manual+`'
+c -X POST http://localhost/containers/`+policy+`/start
+sync`)
+	must(t, out, err, "creating the containers from Ubuntu")
+	out, err = dockerE(t, s, time.Minute, "exec", policy, "cat", "/t/in")
+	if err != nil || out != "from-ubuntu" {
+		t.Fatalf("before the shutdown the container reads %q (%v); want from-ubuntu", out, err)
+	}
+
+	before := bootID()
+	if out, err := run(t, 2*time.Minute, "wsl.exe", "--shutdown"); err != nil {
+		t.Fatalf("wsl --shutdown: %v\n%s", err, out)
+	}
+	out, err = run(t, 5*time.Minute, s.skrog, "start", "--state-dir", s.stateDir)
+	must(t, out, err, "skrog start after wsl --shutdown")
+	if after := bootID(); after == before {
+		t.Fatalf("the VM was not restarted (boot id %s), so this tests nothing", after)
+	}
+
+	out, err = dockerE(t, s, time.Minute, "exec", policy, "cat", "/t/in")
+	if err != nil || out != "from-ubuntu" {
+		t.Errorf("after wsl --shutdown, the container its restart policy started reads %q (%v); want from-ubuntu", out, err)
+	}
+	out, err = dockerE(t, s, time.Minute, "start", manual)
+	if err != nil {
+		t.Errorf("docker start from Windows after wsl --shutdown: %v\n%s", err, out)
+	}
+	out, err = dockerE(t, s, time.Minute, "exec", manual, "sh", "-c", "cat /t/in && echo from-container > /t/out && sync")
+	if err != nil || out != "from-ubuntu" {
+		t.Errorf("after wsl --shutdown, the container started from Windows reads %q (%v); want from-ubuntu", out, err)
+	}
+	if out, err := inUbuntu(t, "", `cat "$HOME/skrog-e2e-shutdown/out"`); err != nil || out != "from-container" {
+		t.Errorf("Ubuntu reads %q (%v); want what the container wrote", out, err)
+	}
+}
+
 func stageWSLIntegrate(t *testing.T, s *state) {
 	// #42 and #656 end to end, against a real second distro: wsl-integrate
 	// wires a target distro through the gated relay by default, or through
@@ -2188,22 +2294,7 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 	// --raw-socket, which is the only time that share exists; --remove
 	// unwires cleanly and withdraws it.
 	requireUbuntu := os.Getenv("SKROG_E2E_REQUIRE_UBUNTU") != ""
-	list, _ := run(t, 30*time.Second, "wsl.exe", "--list", "--quiet")
-	if !strings.Contains(strings.ReplaceAll(list, "\x00", ""), "Ubuntu") {
-		// CI installs one and says so. Without this a failed install read as
-		// a pass, and for as long as the runner had no Ubuntu every nightly
-		// skipped this stage unnoticed.
-		if requireUbuntu {
-			t.Fatalf("SKROG_E2E_REQUIRE_UBUNTU is set and there is no Ubuntu distro:\n%s", list)
-		}
-		t.Skip("no Ubuntu distro to integrate against")
-	}
-	// Never clobber a real integration: if the user's Ubuntu already carries
-	// the profile script, this stage's --remove would delete theirs.
-	if _, err := run(t, 30*time.Second, "wsl.exe", "-d", "Ubuntu",
-		"--", "test", "-f", "/etc/profile.d/skrog.sh"); err == nil {
-		t.Skip("Ubuntu already has a skrog integration; not touching it")
-	}
+	needUbuntu(t)
 
 	// The engine socket is shared at /mnt/wsl only while a distro uses
 	// --raw-socket (#656): nothing is integrated yet, so it must be absent.
@@ -2326,18 +2417,12 @@ cat "$d/out" 2>/dev/null || echo "no out file"; rm -rf "$d"`)
 // checkDistroMountsRestored covers what `wsl --shutdown` does to a container
 // using a gated distro's files: the bind that shows them to the engine is
 // gone, and dockerd starts the container by itself, from no client at all.
-// The unmount with the engine stopped stands in for the shutdown, which on
-// the runner needs a run of its own (see stagePart).
+// The unmount with the engine stopped stands in for the shutdown,
+// which stageDistroFilesShutdown does for real.
 func checkDistroMountsRestored(t *testing.T, s *state) {
 	t.Helper()
 	const name = "skrog-e2e-restart"
-	ubuntu := func(user, script string) (string, error) {
-		args := []string{"-d", "Ubuntu"}
-		if user != "" {
-			args = append(args, "-u", user)
-		}
-		return run(t, 2*time.Minute, "wsl.exe", append(args, "--exec", "bash", "-lc", script)...)
-	}
+	ubuntu := func(user, script string) (string, error) { return inUbuntu(t, user, script) }
 	skrog := func(args ...string) {
 		t.Helper()
 		out, err := run(t, 5*time.Minute, s.skrog, append(args[:1:1], append([]string{"--state-dir", s.stateDir}, args[1:]...)...)...)
@@ -3270,8 +3355,8 @@ func stageEmulation(t *testing.T, s *state) {
 	// asserts the handler is never still PRESENT, which is the direction that
 	// would be a bug -- Skrog having changed how every distro on the machine
 	// executes foreign binaries, and then stopped being the thing that could
-	// undo it. A second distro would make it a stronger claim; the runner has
-	// none, and provisioning one to watch a table is not worth the minutes.
+	// undo it. A second distro, kept running, would make it a stronger
+	// claim.
 	out, err = run(t, 3*time.Minute, s.skrog, "stop", "--state-dir", s.stateDir)
 	must(t, out, err, "skrog stop")
 	if emulationHandlerPresent(t, handler) {

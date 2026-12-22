@@ -129,15 +129,14 @@ jobs:
           $d = Get-Command docker -ErrorAction SilentlyContinue
           if ($d) { "docker: $($d.Source)" } else { "docker: NOT FOUND — the suite will skip" }
 
-      # The wsl-integrate stage needs a second distro, and the hosted image has
-      # none, so it skipped on every run here. Only in the main part, where the
-      # stage runs. SKROG_E2E_REQUIRE_UBUNTU then makes a missing Ubuntu fail
-      # the stage rather than skip it.
+      # The stages that integrate a distro need a second one, and the hosted
+      # image has none, so they skipped on every run here. Both parts have one.
+      # SKROG_E2E_REQUIRE_UBUNTU then makes a missing Ubuntu fail them rather
+      # than skip.
       #
       # An ordinary default user, as a real install has: the stage checks that
       # one can reach the engine, and root would pass that check for nothing.
       - name: install Ubuntu
-        if: matrix.part == 'main'
         shell: pwsh
         timeout-minutes: 10
         run: |
