@@ -76,17 +76,20 @@ func TestPublishedRootfsURLsResolve(t *testing.T) {
 	}
 }
 
-// headWithRetry issues a HEAD, retrying only TRANSPORT failures.
+// headWithRetry issues a HEAD, retrying transport failures and 5xx answers.
 //
 // The distinction is the whole point, and collapsing it is what made this test
 // redden main for a reason that had nothing to do with the change:
 //
-//	a non-200 status   the asset is missing or renamed. That is the bug this
+//	a 4xx status       the asset is missing or renamed. That is the bug this
 //	                   test exists for (#1), it is deterministic, and it is
 //	                   returned immediately without a retry.
 //	a transport error  the connection was reset, timed out or never opened.
 //	                   That says nothing about whether the asset exists, so
 //	                   failing on it asserts something the test did not learn.
+//	a 5xx status       the server failed to answer. Also nothing about the
+//	                   asset: a 504 from GitHub failed a run whose URL was fine
+//	                   minutes later (run 51183112632).
 //
 // The observed failure was `wsarecv: An existing connection was forcibly
 // closed by the remote host` on a HEAD to GitHub's release-asset CDN, on a
@@ -107,10 +110,15 @@ func headWithRetry(client *http.Client, url string, attempts int) (*http.Respons
 			return nil, err // a malformed URL is not worth retrying
 		}
 		resp, err := client.Do(req)
-		if err == nil {
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if resp.StatusCode < 500 {
 			return resp, nil
 		}
-		lastErr = err
+		resp.Body.Close()
+		lastErr = fmt.Errorf("the server answered %s", resp.Status)
 	}
 	return nil, fmt.Errorf("after %d attempts: %w", attempts, lastErr)
 }
@@ -138,6 +146,32 @@ func TestHeadWithRetrySurvivesAResetConnection(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("status = %s", resp.Status)
+	}
+}
+
+// A 5xx is retried for the same reason, and one that persists still fails.
+func TestHeadWithRetryRetriesA5xx(t *testing.T) {
+	for _, c := range []struct {
+		failures int32
+		ok       bool
+	}{{2, true}, {3, false}} {
+		var hits int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if atomic.AddInt32(&hits, 1) <= c.failures {
+				w.WriteHeader(http.StatusGatewayTimeout)
+			}
+		}))
+		resp, err := headWithRetry(srv.Client(), srv.URL, 3)
+		if err == nil {
+			resp.Body.Close()
+		}
+		srv.Close()
+		if (err == nil) != c.ok {
+			t.Errorf("%d x 504: err = %v, want success %v", c.failures, err, c.ok)
+		}
+		if got := atomic.LoadInt32(&hits); got != 3 {
+			t.Errorf("%d x 504: asked %d times, want 3", c.failures, got)
+		}
 	}
 }
 
