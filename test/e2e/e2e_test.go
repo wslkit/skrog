@@ -2284,6 +2284,9 @@ cat "$d/out" 2>/dev/null || echo "no out file"; rm -rf "$d"`)
 	if shared() {
 		t.Errorf("%s is shared although Ubuntu is gated", sock)
 	}
+	if curlErr == nil {
+		checkDistroMountsRestored(t, s)
+	}
 
 	// --raw-socket publishes the share at once, and it must answer as the
 	// ORDINARY user (not root): the point of the raw transport is
@@ -2317,6 +2320,90 @@ cat "$d/out" 2>/dev/null || echo "no out file"; rm -rf "$d"`)
 	}
 	if shared() {
 		t.Errorf("%s still shared after the last raw-socket integration was removed", sock)
+	}
+}
+
+// checkDistroMountsRestored covers what `wsl --shutdown` does to a container
+// using a gated distro's files: the bind that shows them to the engine is
+// gone, and dockerd starts the container by itself, from no client at all.
+// The unmount with the engine stopped stands in for the shutdown, which on
+// the runner needs a run of its own (see stagePart).
+func checkDistroMountsRestored(t *testing.T, s *state) {
+	t.Helper()
+	const name = "skrog-e2e-restart"
+	ubuntu := func(user, script string) (string, error) {
+		args := []string{"-d", "Ubuntu"}
+		if user != "" {
+			args = append(args, "-u", user)
+		}
+		return run(t, 2*time.Minute, "wsl.exe", append(args, "--exec", "bash", "-lc", script)...)
+	}
+	skrog := func(args ...string) {
+		t.Helper()
+		out, err := run(t, 5*time.Minute, s.skrog, append(args[:1:1], append([]string{"--state-dir", s.stateDir}, args[1:]...)...)...)
+		must(t, out, err, "skrog "+strings.Join(args, " "))
+	}
+	loseMount := func() {
+		t.Helper()
+		out, err := ubuntu("root", `m=/mnt/wsl/skrog/mounts/Ubuntu; umount "$m" && rmdir "$m" && ! grep -qF " $m " /proc/self/mounts`)
+		must(t, out, err, "taking down the bind of Ubuntu's root")
+	}
+	defer ubuntu("", `rm -rf "$HOME/skrog-e2e-restart"`)
+	defer dockerE(t, s, time.Minute, "rm", "-f", name)
+
+	out, err := ubuntu("", `set -e
+d=$HOME/skrog-e2e-restart; rm -rf "$d"; mkdir -p "$d"; echo from-ubuntu > "$d/in"
+c() { curl -sS --fail-with-body --max-time 60 --unix-socket "${DOCKER_HOST#unix://}" "$@"; }
+c -H 'Content-Type: application/json' -d '{"Image":"alpine:latest","Cmd":["sleep","100000"],"HostConfig":{"Init":true,"RestartPolicy":{"Name":"always"},"Binds":["'"$d"':/t"]}}' 'http://localhost/containers/create?name=`+name+`'
+c -X POST http://localhost/containers/`+name+`/start`)
+	must(t, out, err, "starting a container with a restart policy from Ubuntu")
+
+	skrog("stop")
+	loseMount()
+	skrog("start")
+	out, err = dockerE(t, s, time.Minute, "exec", name, "cat", "/t/in")
+	if err != nil || out != "from-ubuntu" {
+		t.Errorf("after an engine start, the restarted container reads %q (%v); want from-ubuntu", out, err)
+	}
+
+	// Nothing but the restore needed Ubuntu, so WSL stops it once it is idle.
+	// The container must keep its files: a write has to reach Ubuntu's disk.
+	idle := false
+	for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(3 * time.Second) {
+		list, _ := run(t, 30*time.Second, "wsl.exe", "--list", "--running", "--quiet")
+		if idle = !strings.Contains(list, "Ubuntu"); idle {
+			break
+		}
+	}
+	t.Logf("Ubuntu went idle and stopped: %v", idle)
+	time.Sleep(5 * time.Second) // let WSL finish with its disk
+	out, err = dockerE(t, s, time.Minute, "exec", name, "sh", "-c", "echo late > /t/late && sync && cat /t/late")
+	if err != nil || out != "late" {
+		t.Errorf("writing after Ubuntu stopped = %q (%v)", out, err)
+	}
+	if out, err := ubuntu("", `cat "$HOME/skrog-e2e-restart/late"`); err != nil || out != "late" {
+		t.Errorf("Ubuntu reads %q (%v) after it started again; want the container's write", out, err)
+	}
+
+	// Where the files cannot be made visible, here because Ubuntu is no
+	// longer integrated, the container must fail rather than run on an empty
+	// directory. Integrating it again brings the container back.
+	skrog("stop")
+	skrog("wsl-integrate", "--remove", "Ubuntu")
+	skrog("start")
+	if out, err := dockerE(t, s, time.Minute, "start", name); err == nil {
+		ls, _ := dockerE(t, s, time.Minute, "exec", name, "ls", "-la", "/t")
+		t.Errorf("a container started without Ubuntu's files (%s); /t holds:\n%s", out, ls)
+	} else {
+		t.Logf("refused, as it should be: %s", out)
+	}
+	skrog("wsl-integrate", "Ubuntu")
+	skrog("stop")
+	skrog("start")
+	dockerE(t, s, time.Minute, "start", name)
+	out, err = dockerE(t, s, time.Minute, "exec", name, "cat", "/t/in")
+	if err != nil || out != "from-ubuntu" {
+		t.Errorf("after integrating Ubuntu again the container reads %q (%v); want from-ubuntu", out, err)
 	}
 }
 

@@ -838,6 +838,12 @@ func (p *Provisioner) StartEngine(ctx context.Context, opts Options) error {
 	p.applyEngineDefaults(ctx, opts)
 	ph.mark("prelaunch")
 
+	// The files of integrated distros that containers use, before dockerd can
+	// start those containers. A distro that will not boot must not hold the
+	// engine up for long; GuardScript below deals with one left out.
+	p.restoreDistroMounts(ctx, opts)
+	ph.mark("distroMounts")
+
 	// These four stay SERIAL, and that is a measured decision rather than an
 	// oversight (#398).
 	//
@@ -855,7 +861,7 @@ func (p *Provisioner) StartEngine(ctx context.Context, opts Options) error {
 	// Output goes to a log inside the distro; the caller gets it via
 	// `skrog logs` rather than having it interleaved here.
 	if _, err := p.wsl().Start(ctx, opts.Distro, "root",
-		"sh", "-c", "[ -f /etc/skrog/network.env ] && . /etc/skrog/network.env; dockerd >>/var/log/dockerd.log 2>&1"); err != nil {
+		"sh", "-c", integrate.GuardScript+"; [ -f /etc/skrog/network.env ] && . /etc/skrog/network.env; dockerd >>/var/log/dockerd.log 2>&1"); err != nil {
 		return fmt.Errorf("launching dockerd: %w", err)
 	}
 	ph.mark("launch")
@@ -927,6 +933,19 @@ func (p *Provisioner) StartEngine(ctx context.Context, opts Options) error {
 	log, _ := p.wsl().Exec(ctx, opts.Distro, "root", "tail", "-30", "/var/log/dockerd.log")
 	return fmt.Errorf("dockerd did not create %s within %s. Last log lines:\n%s",
 		EngineSocket, opts.StartTimeout, log)
+}
+
+// distroMountsTimeout bounds restoreDistroMounts; a cold distro boots in a few
+// seconds.
+const distroMountsTimeout = 30 * time.Second
+
+// restoreDistroMounts puts back what `wsl --shutdown` took: the binds that
+// show gated distros' files to the engine (#656).
+func (p *Provisioner) restoreDistroMounts(ctx context.Context, opts Options) {
+	ctx, cancel := context.WithTimeout(ctx, distroMountsTimeout)
+	defer cancel()
+	m := &integrate.Mounts{Manager: &integrate.Manager{WSL: p.wsl(), StateDir: opts.StateDir, Logger: p.logger()}}
+	m.Restore(ctx, opts.Distro)
 }
 
 // SharedSocketPath is where the engine socket is bind-mounted for other WSL
