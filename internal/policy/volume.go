@@ -94,9 +94,18 @@ func (r Rules) DenyVolumeCreate(body map[string]any) (reason string, denied bool
 // is a guest-only path, and reporting THAT as untranslatable is a result the
 // caller needs, not a failure.
 //
-// ok is false for a path that names no Windows drive.
+// A path in a WSL distro arrives as \\wsl.localhost\<distro>\..., the spelling
+// the bridge gives the gate for a volume made from an integrated distro (#656),
+// and is a Windows path as it stands. Only with backslashes, as the bridge
+// writes it: "//wsl.localhost/x" is a path the engine would open in its own
+// filesystem.
+//
+// ok is false for a path that names no Windows drive or distro.
 func guestPathToWindows(p string) (string, bool) {
 	s := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(p), `\`, "/"))
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(p)), `\\wsl.localhost\`) {
+		return s, true
+	}
 	// Already in Windows form (c:/x). Accept it: a caller may write it that
 	// way even though dockerd would not.
 	if len(s) >= 2 && s[1] == ':' {

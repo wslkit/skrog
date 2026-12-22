@@ -2246,6 +2246,27 @@ cat "$d/out" 2>/dev/null || echo "no out file"; rm -rf "$d"`)
 		if err != nil || !strings.HasSuffix(out, "from-ubuntu") {
 			t.Errorf("bind of Ubuntu's own path from the gated distro = %q (%v); want from-ubuntu", out, err)
 		}
+
+		// The same through a local volume bound to the distro's path. The
+		// mount that shows Ubuntu's files is taken down between create and
+		// start, as `wsl --shutdown` would, so the start has to restore it.
+		// Past the 10 s for which a made mount is trusted.
+		out, err = run(t, 3*time.Minute, "wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc", `set -e
+d=$HOME/skrog-e2e-vol; rm -rf "$d"; mkdir -p "$d"; echo from-ubuntu > "$d/in"
+s=${DOCKER_HOST#unix://}; c() { curl -s --max-time 60 --unix-socket "$s" "$@"; }
+j='Content-Type: application/json'
+c -H "$j" -d '{"Name":"skrog-e2e-vol","Driver":"local","DriverOpts":{"type":"none","o":"bind","device":"'"$d"'"}}' http://localhost/volumes/create >/dev/null
+id=$(c -H "$j" -d '{"Image":"alpine:latest","Cmd":["sh","-c","cat /t/in > /t/out"],"HostConfig":{"Binds":["skrog-e2e-vol:/t"]}}' http://localhost/containers/create | sed -n 's/.*"Id":"\([0-9a-f]*\)".*/\1/p')
+[ -n "$id" ] || { echo "create failed"; exit 1; }
+wsl.exe -d Ubuntu -u root -- umount /mnt/wsl/skrog/mounts/Ubuntu; sleep 11
+c -X POST "http://localhost/containers/$id/start"
+c -X POST "http://localhost/containers/$id/wait" >/dev/null
+c -X DELETE "http://localhost/containers/$id" >/dev/null
+c -X DELETE http://localhost/volumes/skrog-e2e-vol >/dev/null
+cat "$d/out" 2>/dev/null || echo "no out file"; rm -rf "$d"`)
+		if err != nil || !strings.HasSuffix(out, "from-ubuntu") {
+			t.Errorf("volume on Ubuntu's own path from the gated distro = %q (%v); want from-ubuntu", out, err)
+		}
 	}
 	if shared() {
 		t.Errorf("%s is shared although Ubuntu is gated", sock)

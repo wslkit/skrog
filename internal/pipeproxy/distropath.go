@@ -87,6 +87,75 @@ func distroBind(spec string, root func() (string, error)) (string, error) {
 	return underRoot(r, src) + spec[i:], nil
 }
 
+// A local volume can be a bind mount too:
+//
+//	docker volume create -o type=none -o o=bind -o device=/home/me/data v
+//
+// or the same options inline in a create's Mounts, or driver_opts in a compose
+// file. Its device is a path like any bind source. Unlike a bind, the volume
+// keeps the path it was created with, so what is stored is the path the engine
+// can open.
+
+// distroDevice returns a volume's device when it is a bind of the distro's own
+// path. Only "bind" makes the device a path here: a cifs device is
+// //server/share, and an nfs one means nothing to this machine.
+func distroDevice(driver string, opts map[string]any) (string, bool) {
+	if driver != "" && driver != "local" {
+		return "", false // another driver's options are its own vocabulary
+	}
+	dev := apibody.String(opts, "device")
+	if !rewriteForDistro(dev) {
+		return "", false
+	}
+	for _, o := range strings.Split(apibody.String(opts, "o"), ",") {
+		if o == "bind" || o == "rbind" {
+			return dev, true
+		}
+	}
+	return "", false
+}
+
+// mapDistroDevice replaces a volume's device with to(device) when it is a bind
+// of the distro's own path, reporting whether it did.
+func mapDistroDevice(driver string, opts map[string]any, to func(string) (string, error)) (bool, error) {
+	dev, ok := distroDevice(driver, opts)
+	if !ok {
+		return false, nil
+	}
+	next, err := to(dev)
+	if err != nil {
+		return false, err
+	}
+	apibody.SetField(opts, "device", next)
+	return true, nil
+}
+
+// inlineVolumeOptions returns the driver and options of the volume a mount
+// makes for itself (--mount type=volume,volume-opt=...).
+func inlineVolumeOptions(mount map[string]any) (driver string, opts map[string]any) {
+	vo, _ := apibody.Map(mount, "VolumeOptions")
+	dc, _ := apibody.Map(vo, "DriverConfig")
+	opts, _ = apibody.Map(dc, "Options")
+	return apibody.String(dc, "Name"), opts
+}
+
+// intoRoot returns the mapping from a distro's path to where the engine sees
+// it, asking for the root only when it is used.
+func intoRoot(root func() (string, error)) func(string) (string, error) {
+	return func(p string) (string, error) {
+		r, err := root()
+		if err != nil {
+			return "", err
+		}
+		return underRoot(r, p), nil
+	}
+}
+
+// intoUNC is the same for the path the gate judges.
+func intoUNC(distro string) func(string) (string, error) {
+	return func(p string) (string, error) { return distroUNC(distro, p), nil }
+}
+
 // distroUNC is the Windows spelling of a distro's own file, the form the
 // admission gate judges (#656). Policy rules are written in Windows paths as
 // the user typed them, and from Windows this file is
@@ -98,8 +167,8 @@ func distroUNC(distro, src string) string {
 	return `\\wsl.localhost\` + distro + strings.ReplaceAll(path.Clean(src), "/", `\`)
 }
 
-// gateView rewrites a decoded create body's bind sources that are the
-// distro's own into their UNC spelling, for the gate to judge. The body must
+// gateView rewrites a decoded create body's bind sources and volume devices
+// that are the distro's own into their UNC spelling, for the gate to judge. The body must
 // be a private copy: it is not what the engine is sent.
 func gateView(body map[string]any, distro string) {
 	hc, ok := apibody.Map(body, "HostConfig")
@@ -124,6 +193,11 @@ func gateView(body map[string]any, distro string) {
 				continue
 			}
 			t := apibody.String(mm, "Type")
+			if strings.EqualFold(t, "volume") {
+				driver, opts := inlineVolumeOptions(mm)
+				mapDistroDevice(driver, opts, intoUNC(distro)) // cannot fail
+				continue
+			}
 			if !strings.EqualFold(t, "bind") {
 				continue
 			}
