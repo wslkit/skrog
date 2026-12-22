@@ -129,6 +129,34 @@ jobs:
           $d = Get-Command docker -ErrorAction SilentlyContinue
           if ($d) { "docker: $($d.Source)" } else { "docker: NOT FOUND — the suite will skip" }
 
+      # The wsl-integrate stage needs a second distro, and the hosted image has
+      # none, so it skipped on every run here. Only in the main part, where the
+      # stage runs. SKROG_E2E_REQUIRE_UBUNTU then makes a missing Ubuntu fail
+      # the stage rather than skip it.
+      #
+      # An ordinary default user, as a real install has: the stage checks that
+      # one can reach the engine, and root would pass that check for nothing.
+      - name: install Ubuntu
+        if: matrix.part == 'main'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          foreach ($try in 1..3) {
+            wsl --install Ubuntu --no-launch --web-download
+            if ($LASTEXITCODE -eq 0) { break }
+            Write-Host "wsl --install exited $LASTEXITCODE (try $try)"
+            if ($try -eq 3) { throw "could not install Ubuntu" }
+            Start-Sleep -Seconds 15
+          }
+          wsl -d Ubuntu -u root -- useradd -m -s /bin/bash skroguser
+          if ($LASTEXITCODE -ne 0) { throw "could not create a user in Ubuntu" }
+          wsl --manage Ubuntu --set-default-user skroguser
+          if ($LASTEXITCODE -ne 0) { throw "could not set Ubuntu's default user" }
+          $who = wsl -d Ubuntu -- whoami
+          if ($who -ne 'skroguser') { throw "Ubuntu's default user is '$who', want skroguser" }
+          wsl -d Ubuntu -- sh -c 'grep PRETTY_NAME /etc/os-release; command -v curl'
+          "SKROG_E2E_REQUIRE_UBUNTU=1" >> $env:GITHUB_ENV
+
       # A wholesale skip is not a pass, and `go test` exits 0 for one.
       #
       # TestAcceptance skips entirely when it is not Windows or finds no docker
