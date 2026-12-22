@@ -2,12 +2,13 @@ package supervise
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"time"
 )
 
-// writeRetries and writeBackoff bound how long a commit keeps trying.
+// writeRetries, writeBackoff and maxWriteBackoff bound how long a commit keeps trying.
 //
 // Windows will not replace a file another process has open: os.Rename is
 // MoveFileEx(REPLACE_EXISTING), and os.ReadFile opens without
@@ -19,10 +20,28 @@ import (
 //
 // A reader holds a file for microseconds. A handful of tries over a fraction of
 // a second covers that without being noticeable in any case that matters.
+//
+// Another WRITER is the harder case: two of them retrying on the same fixed
+// delay stay in step and keep meeting, and on a slow machine one lost all ten
+// tries. So the waits grow and are randomized (retryDelay). A file held open
+// throughout fails after at most about 1.1 seconds.
 const (
-	writeRetries = 10
-	writeBackoff = 20 * time.Millisecond
+	writeRetries    = 10
+	writeBackoff    = 20 * time.Millisecond
+	maxWriteBackoff = 160 * time.Millisecond
 )
+
+// retryDelay is how long to wait after failed attempt number attempt, counted
+// from 0: double the last ceiling, up to maxWriteBackoff, and a random point in
+// its upper half.
+func retryDelay(attempt int) time.Duration {
+	d := writeBackoff
+	for ; attempt > 0 && d < maxWriteBackoff; attempt-- {
+		d *= 2
+	}
+	d = min(d, maxWriteBackoff)
+	return d/2 + rand.N(d/2+1)
+}
 
 // commit writes body to path atomically, retrying the rename past a concurrent
 // reader.
@@ -62,7 +81,7 @@ func commit(path string, body []byte) error {
 		if attempt >= writeRetries-1 {
 			break
 		}
-		time.Sleep(writeBackoff)
+		time.Sleep(retryDelay(attempt))
 	}
 	os.Remove(tmp)
 	return fmt.Errorf("after %d attempts: %w", writeRetries, err)
@@ -72,12 +91,14 @@ func commit(path string, body []byte) error {
 // An absent file is success: the caller wanted it gone.
 func remove(path string) error {
 	var err error
-	for attempt := 0; attempt < writeRetries; attempt++ {
+	for attempt := 0; ; attempt++ {
 		err = os.Remove(path)
 		if err == nil || os.IsNotExist(err) {
 			return nil
 		}
-		time.Sleep(writeBackoff)
+		if attempt >= writeRetries-1 {
+			return err
+		}
+		time.Sleep(retryDelay(attempt))
 	}
-	return err
 }
