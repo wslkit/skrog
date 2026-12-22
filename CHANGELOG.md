@@ -104,6 +104,10 @@ useful than saying where the real one is.
   first field for a Windows drive letter, so a Linux bind with options, such as
   `-v /:/host:ro`, was judged as the source `/:/host` rather than `/`. A drive is now a
   letter, a colon and a separator, as the bridge's path rewrite already read it.
+- **Two processes writing the same state file at once no longer keep colliding.** A write
+  that found the file in use was retried on a fixed 20 ms delay, so a `skrog` command and
+  the supervisor could retry in step until one gave up with "Access is denied". The
+  waits now grow and vary. It showed up as a test failure on a slow CI runner.
 - **`skrog uninstall` no longer waits forever on a hung WSL.** Each step that waits on
   WSL or docker had no time limit, so a wedged WSL service left the uninstall hanging
   with nothing on screen. The acceptance suite's cleanup sat in one for 37 minutes. Each
