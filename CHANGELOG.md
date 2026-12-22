@@ -111,6 +111,12 @@ useful than saying where the real one is.
   waiting to wake the engine. A start now gives up after 5 minutes and is retried on the
   usual backoff. dockerd and the agent, which the start launches, aren't bound by that
   limit and keep running for as long as the supervisor does.
+- **`skrog doctor --bundle` and `--report` mask secrets they used to miss** (found in a
+  code review): a private key cut off by the end of a log, npm tokens, the signature in
+  a pre-signed URL, `Authorization` headers of any scheme rather than only Basic and
+  Bearer, URL passwords holding an unescaped `/` or `@`, and unquoted passwords holding
+  a comma or spaces. A key with no `END` line takes the rest of that file with it, and
+  the bundle says so. Read a bundle before you attach it: no pattern list is complete.
 
 ## [0.16.4] — 2026-12-13
 
