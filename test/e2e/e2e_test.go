@@ -2231,7 +2231,10 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 		t.Errorf("gated profile script wrong or missing (%v):\n%s", err, out)
 	}
 	if curlErr == nil {
-		out, err := run(t, time.Minute, "wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc",
+		// --exec, here and below: after "--" wsl.exe passes the line through the
+		// distro's default shell first, which expands every $variable in the
+		// script to nothing before bash sees it.
+		out, err := run(t, time.Minute, "wsl.exe", "-d", "Ubuntu", "--exec", "bash", "-lc",
 			`curl -s --max-time 30 --unix-socket "${DOCKER_HOST#unix://}" http://localhost/_ping`)
 		if err != nil || out != "OK" {
 			t.Errorf("engine ping through the gated relay = %q (%v); want OK", out, err)
@@ -2244,7 +2247,7 @@ func stageWSLIntegrate(t *testing.T, s *state) {
 		if out, err := dockerE(t, s, 3*time.Minute, "pull", "alpine:latest"); err != nil {
 			t.Fatalf("pulling alpine: %v\n%s", err, out)
 		}
-		out, err = run(t, 3*time.Minute, "wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc", `set -e
+		out, err = run(t, 3*time.Minute, "wsl.exe", "-d", "Ubuntu", "--exec", "bash", "-lc", `set -e
 d=$HOME/skrog-e2e-bind; rm -rf "$d"; mkdir -p "$d"; echo from-ubuntu > "$d/in"
 s=${DOCKER_HOST#unix://}; c() { curl -s --max-time 60 --unix-socket "$s" "$@"; }
 id=$(c -H 'Content-Type: application/json' -d '{"Image":"alpine:latest","Cmd":["sh","-c","cat /t/in > /t/out"],"HostConfig":{"Binds":["'"$d"':/t"]}}' http://localhost/containers/create | sed -n 's/.*"Id":"\([0-9a-f]*\)".*/\1/p')
@@ -2261,7 +2264,7 @@ cat "$d/out" 2>/dev/null || echo "no out file"; rm -rf "$d"`)
 		// mount that shows Ubuntu's files is taken down between create and
 		// start, as `wsl --shutdown` would, so the start has to restore it.
 		// Past the 10 s for which a made mount is trusted.
-		out, err = run(t, 3*time.Minute, "wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc", `set -e
+		out, err = run(t, 3*time.Minute, "wsl.exe", "-d", "Ubuntu", "--exec", "bash", "-lc", `set -e
 d=$HOME/skrog-e2e-vol; rm -rf "$d"; mkdir -p "$d"; echo from-ubuntu > "$d/in"
 s=${DOCKER_HOST#unix://}; c() { curl -s --max-time 60 --unix-socket "$s" "$@"; }
 j='Content-Type: application/json'
