@@ -98,6 +98,7 @@ func Registry() []Check {
 		checkPublishedPorts(),
 		checkSubnets(),
 		checkContainerListeners(),
+		checkDistroFiles(),
 		checkDisk(),
 		checkSession0(),
 		checkRunner(),

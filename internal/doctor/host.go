@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/wslkit/skrog/internal/dockercli"
 	"github.com/wslkit/skrog/internal/dockerctx"
 	"github.com/wslkit/skrog/internal/hooks"
+	"github.com/wslkit/skrog/internal/integrate"
 	"github.com/wslkit/skrog/internal/pipeproxy"
 	"github.com/wslkit/skrog/internal/procnet"
 	"github.com/wslkit/skrog/internal/provision"
@@ -110,6 +112,13 @@ type Facts struct {
 	// Registration can fail after a successful-looking `config set` (#480), and
 	// only the second question catches that.
 	EmulationPlatforms string
+
+	// DistroFiles are the containers and volumes that use a WSL distro's files
+	// (#656), and WSLDistros the installed distros, listed only when one of them
+	// cannot be seen. DistroFilesRead is false when the engine was not asked.
+	DistroFiles     []integrate.Use
+	DistroFilesRead bool
+	WSLDistros      []string
 
 	// DockerNetworks are the engine networks' IPv4 subnets, and HostRoutes
 	// the IPv4 routes on Windows, for the subnet-overlap check (#540).
@@ -440,6 +449,16 @@ func Gather(ctx context.Context, opts GatherOptions) Facts {
 		// honest way to answer "am I on virtiofs": the config file says what
 		// was asked for, not what took.
 		f.MountTransport = p.MountTransport(ctx, pOpts)
+		// Same gate (#82): it reads the engine's own records.
+		if uses, err := (&integrate.Manager{WSL: w, StateDir: stateDir}).Uses(ctx, pOpts.Distro); err == nil {
+			f.DistroFiles, f.DistroFilesRead = uses, true
+			if slices.ContainsFunc(uses, func(u integrate.Use) bool { return !u.Mounted }) {
+				ds, _ := w.List(ctx)
+				for _, d := range ds {
+					f.WSLDistros = append(f.WSLDistros, d.Name)
+				}
+			}
+		}
 		// Published ports come from the caller (see GatherOptions): listing them
 		// needs the engine transport, which lives in cmd/skrog.
 		if opts.DockerNetworks != nil {
