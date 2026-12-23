@@ -2371,6 +2371,23 @@ cat "$d/out" 2>/dev/null || echo "no out file"; rm -rf "$d"`)
 		if err != nil || !strings.HasSuffix(out, "from-ubuntu") {
 			t.Errorf("volume on Ubuntu's own path from the gated distro = %q (%v); want from-ubuntu", out, err)
 		}
+
+		// An absolute symlink in Ubuntu leads to Ubuntu's file, not to that
+		// path in the engine distro (#656): as the source itself, on the way
+		// to it, and as a volume's device.
+		out, err = run(t, 3*time.Minute, "wsl.exe", "-d", "Ubuntu", "--exec", "bash", "-lc", `set -e
+d=$HOME/skrog-e2e-link; rm -rf "$d"; mkdir -p "$d/real/sub"; echo from-ubuntu > "$d/real/in"; echo from-sub > "$d/real/sub/in"; ln -s "$d/real" "$d/link"
+c() { curl -sS --fail-with-body --max-time 60 --unix-socket "${DOCKER_HOST#unix://}" -H 'Content-Type: application/json' "$@"; }
+c -d '{"Name":"skrog-e2e-link","Driver":"local","DriverOpts":{"type":"none","o":"bind","device":"'"$d"'/link"}}' http://localhost/volumes/create >/dev/null
+id=$(c -d '{"Image":"alpine:latest","Cmd":["sh","-c","cat /a/in /b/in /v/in > /a/out"],"HostConfig":{"Binds":["'"$d"'/link:/a","'"$d"'/link/sub:/b","skrog-e2e-link:/v"]}}' http://localhost/containers/create | sed -n 's/.*"Id":"\([0-9a-f]*\)".*/\1/p')
+c -X POST "http://localhost/containers/$id/start"
+c -X POST "http://localhost/containers/$id/wait" >/dev/null
+c -X DELETE "http://localhost/containers/$id"
+c -X DELETE http://localhost/volumes/skrog-e2e-link
+echo $(cat "$d/real/out" 2>/dev/null || echo "no out file"); rm -rf "$d"`)
+		if err != nil || !strings.HasSuffix(out, "from-ubuntu from-sub from-ubuntu") {
+			t.Errorf("paths through an absolute symlink in Ubuntu = %q (%v); want from-ubuntu from-sub from-ubuntu", out, err)
+		}
 	}
 	if shared() {
 		t.Errorf("%s is shared although Ubuntu is gated", sock)

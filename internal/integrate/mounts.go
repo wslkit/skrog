@@ -54,9 +54,8 @@ type Mounts struct {
 // made-up or stale one from binding some other distro's files, or booting a
 // stopped distro to do it.
 func (m *Mounts) Root(distro string) (string, error) {
-	if !m.Manager.Gated(distro) {
-		return "", fmt.Errorf("%s is not integrated with `skrog wsl-integrate`, so its paths cannot be mounted; "+
-			"run `skrog wsl-integrate %s`", distro, distro)
+	if err := m.checkGated(distro); err != nil {
+		return "", err
 	}
 	dir := MountRoot(distro)
 
@@ -74,6 +73,14 @@ func (m *Mounts) Root(distro string) (string, error) {
 		return "", err
 	}
 	return dir, nil
+}
+
+func (m *Mounts) checkGated(distro string) error {
+	if !m.Manager.Gated(distro) {
+		return fmt.Errorf("%s is not integrated with `skrog wsl-integrate`, so its paths cannot be mounted; "+
+			"run `skrog wsl-integrate %s`", distro, distro)
+	}
+	return nil
 }
 
 // ensure binds distro's root unless it already is, and trusts it for a while.

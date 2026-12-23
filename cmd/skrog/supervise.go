@@ -385,16 +385,18 @@ flags:
 	handler := pipeproxy.RewriteBindsProvenanced(auditor, watcher, prov)
 
 	metrics := &pipeproxy.Metrics{}
+	mounts := distroMounts(opts.StateDir, log)
 	srv := &pipeproxy.Server{
 		// Docker API clients: tell them why the engine is not there (#609).
 		DialFailureReply: true,
 		// And learn which WSL distro a relayed connection came from (#656).
 		Origins: true,
 		// And mount an integrated distro's own paths for its bind mounts.
-		DistroRoot: distroRoot(opts.StateDir, log),
-		Logger:     log,
-		Handler:    handler,
-		Metrics:    metrics,
+		DistroRoot:    mounts.Root,
+		DistroResolve: mounts.Resolve,
+		Logger:        log,
+		Handler:       handler,
+		Metrics:       metrics,
 	}
 	sup := &supervise.Supervisor{
 		Engine:   engineImpl,

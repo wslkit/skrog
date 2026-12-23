@@ -209,7 +209,10 @@ you write to allow it. Paths that mean the engine's from any distro, `/mnt/...`
 socket, are judged as typed, as before. `deny-engine-socket` therefore refuses
 `-v /var/run/docker.sock:...` from a distro, but not `-v /:/host`, which there is
 the distro's root and holds no engine socket. A `local` volume whose `device` is
-the distro's own path is judged the same way.
+the distro's own path is judged the same way. Symlinks in such a path are
+followed first, inside the distro, and the file they lead to is what is judged: a
+rule has to name the real path, and a link to the docker socket is refused as the
+socket.
 
 > **But a volume that names a host path is judged as one.** A `local`-driver
 > volume *can* point at a directory:
