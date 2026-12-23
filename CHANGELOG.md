@@ -35,6 +35,10 @@ useful than saying where the real one is.
   Symlinks in a distro's path are followed inside that distro, so an absolute one
   leads to the distro's file and not to the same path in the engine; policy judges
   the real path, and `docker inspect` shows it.
+- **`skrog doctor` says when a container's WSL distro files are out of reach** (#656).
+  A container using the files of a distro that was unwired, removed or will not start
+  fails with Docker's "not a directory", which names no cause. Doctor lists the distro,
+  the containers and volumes using it, and what to run.
 - **The audit log says which WSL distro a call came from** (#656). A record of a call
   from a distro wired with `skrog wsl-integrate` carries `"origin":"<distro>"`, in
   `audit.log` and the Windows Event Log alike. It is also the groundwork for

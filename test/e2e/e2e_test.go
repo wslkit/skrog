@@ -2431,6 +2431,29 @@ echo $(cat "$d/real/out" 2>/dev/null || echo "no out file"); rm -rf "$d"`)
 	}
 }
 
+// distroFilesCheck returns the status of doctor's distro-files check, and all
+// of its text.
+func distroFilesCheck(t *testing.T, s *state) (status, text string) {
+	t.Helper()
+	// It exits non-zero for any failed check, some of which are the runner's.
+	out, _ := run(t, 2*time.Minute, s.skrog, "doctor", "--json", "--state-dir", s.stateDir)
+	var rep struct {
+		Results []struct {
+			Name, Status, Summary, Remedy string
+			Detail                        []string
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("doctor --json unparseable: %v\n%s", err, out)
+	}
+	for _, r := range rep.Results {
+		if r.Name == "distro-files" {
+			return r.Status, r.Summary + "\n" + strings.Join(r.Detail, "\n") + "\n" + r.Remedy
+		}
+	}
+	return "", "no such check"
+}
+
 // checkDistroMountsRestored covers what `wsl --shutdown` does to a container
 // using a gated distro's files: the bind that shows them to the engine is
 // gone, and dockerd starts the container by itself, from no client at all.
@@ -2510,6 +2533,10 @@ c -X POST http://localhost/containers/`+name+`/start`)
 	} else {
 		t.Logf("refused, as it should be: %s", out)
 	}
+	// Docker's error does not say why; doctor has to.
+	if st, all := distroFilesCheck(t, s); st != "warn" || !strings.Contains(all, "container "+name) || !strings.Contains(all, "wsl-integrate Ubuntu") {
+		t.Errorf("doctor's distro-files check = %q, want a warning naming the container and the fix:\n%s", st, all)
+	}
 	skrog("wsl-integrate", "Ubuntu")
 	skrog("stop")
 	skrog("start")
@@ -2517,6 +2544,9 @@ c -X POST http://localhost/containers/`+name+`/start`)
 	out, err = dockerE(t, s, time.Minute, "exec", name, "cat", "/t/in")
 	if err != nil || out != "from-ubuntu" {
 		t.Errorf("after integrating Ubuntu again the container reads %q (%v); want from-ubuntu", out, err)
+	}
+	if st, all := distroFilesCheck(t, s); st != "ok" {
+		t.Errorf("doctor's distro-files check = %q after the recovery, want ok:\n%s", st, all)
 	}
 }
 
