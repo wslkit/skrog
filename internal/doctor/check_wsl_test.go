@@ -2,6 +2,7 @@ package doctor
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/wslkit/skrog/internal/wsl"
@@ -38,5 +39,12 @@ func TestCheckWSLFixIsNoOpWhenDefaultIsTwo(t *testing.T) {
 	}
 	if done != "" {
 		t.Fatalf("expected no-op fix, got %q", done)
+	}
+}
+
+func TestCheckWSLInvalidLauncher(t *testing.T) {
+	r := checkWSL().Run(Facts{WSLErr: "invalid SKROG_WSL_EXE"})
+	if r.Status != Fail || !strings.Contains(r.Remedy, "SKROG_WSL_EXE") {
+		t.Fatalf("unexpected diagnosis: %+v", r)
 	}
 }

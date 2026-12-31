@@ -23,6 +23,23 @@ clean machine you do need it, and `skrog install` now says so when it finishes.
   print something; if it errors, run `wsl --update`.
 - Virtualization enabled in firmware.
 
+### Choosing wsl.exe
+
+Skrog looks for `wsl.exe` in absolute directories on PATH, in order. A second
+copy in the supervisor's working directory does not take precedence.
+
+To pin a particular launcher, set `SKROG_WSL_EXE` to the absolute path of an
+existing `wsl.exe` before starting Skrog. For example, in PowerShell:
+
+```powershell
+$env:SKROG_WSL_EXE = "$env:SystemRoot\System32\wsl.exe"
+```
+
+A relative path or a path to a missing file reports an error. Unset the variable
+to return to automatic selection. A running supervisor keeps its original
+environment. For logon startup, set the variable in your Windows user
+environment and sign out and back in.
+
 ### Windows on ARM
 
 **Supported since `rootfs-v29.8.1-2`** ([#388](https://github.com/wslkit/skrog/issues/388)).

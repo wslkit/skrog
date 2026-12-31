@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/wslkit/skrog/internal/wsl"
 )
 
 // WSLDialer reaches the engine socket by running socat inside the distro and
@@ -25,7 +27,7 @@ type WSLDialer struct {
 	// Defaults to DefaultSocketPath.
 	SocketPath string
 
-	// Exe overrides the wsl.exe path. Empty uses PATH.
+	// Exe overrides the default launcher chosen by wsl.Executable.
 	Exe string
 
 	// IdleTimeout bounds how long socat will sit on a half-closed connection
@@ -90,9 +92,9 @@ func (d *WSLDialer) Dial(ctx context.Context) (io.ReadWriteCloser, error) {
 	if socket == "" {
 		socket = DefaultSocketPath
 	}
-	exe := d.Exe
-	if exe == "" {
-		exe = "wsl.exe"
+	exe, err := wsl.Executable(d.Exe)
+	if err != nil {
+		return nil, fmt.Errorf("pipeproxy: resolve wsl.exe: %w", err)
 	}
 
 	cmd := exec.CommandContext(ctx, exe, d.relayArgs(socket)...)
