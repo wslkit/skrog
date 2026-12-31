@@ -2,6 +2,7 @@ package wsl
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -9,8 +10,7 @@ import (
 	"strings"
 )
 
-// Runner executes an external command. It exists so Local can be tested
-// without wsl.exe: every wsl.exe invocation in the product funnels through here.
+// Runner executes commands for Local so it can be tested without wsl.exe.
 type Runner interface {
 	Run(ctx context.Context, name string, args ...string) ([]byte, error)
 	Start(ctx context.Context, name string, args ...string) (stop func(), err error)
@@ -18,7 +18,7 @@ type Runner interface {
 
 // Local drives the real wsl.exe.
 type Local struct {
-	// Exe is the wsl.exe path. Empty resolves through PATH.
+	// Exe overrides the default launcher chosen by Executable.
 	Exe string
 	// Runner executes commands. Empty uses the real process runner.
 	Runner Runner
@@ -29,11 +29,12 @@ func NewLocal() *Local { return &Local{} }
 
 var _ WSL = (*Local)(nil)
 
-func (l *Local) exe() string {
-	if l.Exe != "" {
-		return l.Exe
+func (l *Local) exe() (string, error) {
+	// Injected runners must work on hosts without WSL.
+	if l.Runner != nil && l.Exe == "" {
+		return "wsl.exe", nil
 	}
-	return "wsl.exe"
+	return Executable(l.Exe)
 }
 
 func (l *Local) runner() Runner {
@@ -44,7 +45,11 @@ func (l *Local) runner() Runner {
 }
 
 func (l *Local) run(ctx context.Context, args ...string) (string, error) {
-	out, err := l.runner().Run(ctx, l.exe(), args...)
+	exe, err := l.exe()
+	if err != nil {
+		return "", err
+	}
+	out, err := l.runner().Run(ctx, exe, args...)
 	text := decodeOutput(out)
 	if err != nil {
 		// wsl.exe puts the useful part in its output, not the exit status.
@@ -89,6 +94,9 @@ func (l *Local) Status(ctx context.Context) (Status, error) {
 			}
 		}
 		st.Installed = true
+	} else if errors.Is(err, errInvalidWSLExe) {
+		// A broken override needs a different remedy from a missing install.
+		return st, err
 	}
 
 	out, err := l.run(ctx, "--status")
@@ -231,8 +239,12 @@ func (l *Local) Start(ctx context.Context, distro, user string, args ...string) 
 	if len(args) == 0 {
 		return nil, fmt.Errorf("wsl: Start needs a command")
 	}
+	exe, err := l.exe()
+	if err != nil {
+		return nil, err
+	}
 	full := append(l.execArgs(distro, user), args...)
-	return l.runner().Start(processContext(ctx), l.exe(), full...)
+	return l.runner().Start(processContext(ctx), exe, full...)
 }
 
 // execRunner runs real processes.

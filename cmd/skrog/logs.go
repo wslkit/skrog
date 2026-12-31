@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wslkit/skrog/internal/provision"
+	"github.com/wslkit/skrog/internal/wsl"
 )
 
 // runLogs is `skrog logs` (#146): the supervisor, dockerd, or audit log, with
@@ -190,7 +191,12 @@ func tailDockerd(ctx context.Context, opts provision.Options, n int, follow bool
 	args := append([]string{"-d", distro, "-u", "root", "tail"}, tailArgs...)
 	args = append(args, "/var/log/dockerd.log")
 
-	cmd := exec.CommandContext(ctx, "wsl.exe", args...)
+	exe, err := wsl.Executable("")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "skrog: reading dockerd log: %v\n", err)
+		return exitError
+	}
+	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

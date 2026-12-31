@@ -6,6 +6,7 @@ import (
 	"os/exec"
 
 	"github.com/wslkit/skrog/internal/provision"
+	"github.com/wslkit/skrog/internal/wsl"
 )
 
 // checkWSL diagnoses the WSL2 platform Skrog stands on: present, a supported
@@ -14,15 +15,19 @@ import (
 func checkWSL() Check {
 	c := Check{Name: "wsl", Title: "WSL2 platform"}
 	c.Run = func(f Facts) Result {
-		if f.WSLErr != "" || !f.WSL.Installed {
+		if f.WSLErr != "" {
+			r := result(c, Fail, "could not query WSL2")
+			r.Detail = []string{f.WSLErr}
+			r.Remedy = "check `wsl --status`. If you set SKROG_WSL_EXE, use the absolute path " +
+				"to an existing wsl.exe or unset it to use PATH."
+			return r
+		}
+		if !f.WSL.Installed {
 			r := result(c, Fail, "WSL2 is not installed or not enabled")
 			r.Remedy = "run `wsl --install --no-distribution` in an elevated prompt, reboot, " +
 				"then run doctor again. If it still fails, enable the 'Virtual Machine " +
 				"Platform' and 'Windows Subsystem for Linux' features and confirm " +
 				"virtualization is on in firmware."
-			if f.WSLErr != "" {
-				r.Detail = []string{"querying WSL failed: " + f.WSLErr}
-			}
 			return r
 		}
 
@@ -57,7 +62,11 @@ func checkWSL() Check {
 		if f.WSL.DefaultVersion != 1 {
 			return "", nil
 		}
-		out, err := exec.CommandContext(ctx, "wsl", "--set-default-version", "2").CombinedOutput()
+		exe, err := wsl.Executable("")
+		if err != nil {
+			return "", err
+		}
+		out, err := exec.CommandContext(ctx, exe, "--set-default-version", "2").CombinedOutput()
 		if err != nil {
 			return "", fmt.Errorf("wsl --set-default-version 2: %w: %s", err, out)
 		}
